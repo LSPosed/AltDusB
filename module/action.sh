@@ -1,3 +1,3 @@
 #!/system/bin/sh
 MODDIR=${0%/*}
-exec "$MODDIR/bin/altdb" ctl toggle
+exec "$MODDIR/bin/altdusb" ctl toggle

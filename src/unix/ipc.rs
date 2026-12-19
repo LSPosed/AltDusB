@@ -199,7 +199,7 @@ pub fn spawn(mode: &str, fd: RawFd) -> Result<Child> {
         .stdin(Stdio::null())
         .stdout(Stdio::null())
         .stderr(Stdio::null());
-    if mode == "service" {
+    if matches!(mode, "service" | "usb-managed") {
         environment::inherit_android_runtime(&mut cmd);
     }
     #[cfg(not(target_os = "android"))]

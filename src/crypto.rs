@@ -141,7 +141,7 @@ impl Identity {
         Ok(Self {
             key: String::from_utf8(k)?,
             certificate: String::from_utf8(c)?,
-            guid: format!("altdb-{}", hex(&random::<16>()?)),
+            guid: format!("altdusb-{}", hex(&random::<16>()?)),
         })
     }
 }

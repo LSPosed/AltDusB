@@ -4,7 +4,7 @@ MODDIR=${0%/*}
 # KernelSU runs boot scripts in its standalone BusyBox shell. Keep the lock
 # outside the module directory so an upgrade cannot create a second watchdog.
 umask 077
-STATE=/data/adb/altdb
+STATE=/data/adb/altdusb
 [ ! -L "$STATE" ] || exit 1
 mkdir -p "$STATE" || exit 1
 chmod 0700 "$STATE" || exit 1
@@ -31,7 +31,7 @@ DELAY=1
 while [ ! -f "$MODDIR/disable" ] && [ ! -f "$MODDIR/remove" ]; do
   check_stop
   START=$(date +%s)
-  "$MODDIR/bin/altdb" daemon 9>&- >"$STATE/service.log" 2>&1 &
+  "$MODDIR/bin/altdusb" daemon 9>&- >"$STATE/service.log" 2>&1 &
   PID=$!
   while kill -0 "$PID" 2>/dev/null; do
     check_stop

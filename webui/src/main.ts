@@ -19,6 +19,7 @@ type InterfaceInfo = {
 type Config = {
   enabled: boolean;
   backend: 'tcp' | 'vsock' | 'unix';
+  usb: 'off' | 'boot' | 'always';
   port_mode: 'random' | 'fixed';
   fixed_port: number;
   mdns_enabled: boolean;
@@ -84,6 +85,7 @@ let polling = false;
 let unavailable = false;
 let logsAutoLoaded = false;
 
+let draftUsb: Config['usb'] = 'off';
 let draftBackend: Config['backend'] = 'tcp';
 let draftPortMode: Config['port_mode'] = 'random';
 let selectedInterfaces = new Set<string>();
@@ -205,7 +207,7 @@ async function rpc<T>(request: object): Promise<T> {
   // Only a fixed binary and a base64url alphabet enter the shell command.
   const encoded = payload(request);
   if (!/^[A-Za-z0-9_-]+$/.test(encoded)) throw new UiError('encoding_failed');
-  const result = await exec(`/data/adb/modules/altdb/bin/altdb ctl --request '${encoded}'`);
+  const result = await exec(`/data/adb/modules/altdusb/bin/altdusb ctl --request '${encoded}'`);
   if (!result.stdout.trim()) throw new UiError('no_service');
   let reply: { ok: boolean; data?: T; error?: string };
   try {
@@ -251,6 +253,7 @@ function currentDraftInterfaces(): string[] {
 function isDirty(): boolean {
   if (!current) return false;
   const saved = current.config;
+  if (draftUsb !== (saved.usb ?? 'off')) return true;
   if (draftBackend !== saved.backend) return true;
   if (draftPortMode !== saved.port_mode) return true;
   if (draftBackend === 'tcp' && draftPortMode === 'fixed') {
@@ -288,6 +291,9 @@ function updateFormState() {
 }
 
 function syncSegmented() {
+  document.querySelectorAll<HTMLButtonElement>('#usb-group button').forEach((btn) => {
+    btn.setAttribute('aria-pressed', String(btn.dataset.usb === draftUsb));
+  });
   document.querySelectorAll<HTMLButtonElement>('#backend-group button').forEach((btn) => {
     btn.setAttribute('aria-pressed', String(btn.dataset.backend === draftBackend));
   });
@@ -304,6 +310,7 @@ function syncSegmented() {
 function populate(config: Config) {
   get<HTMLInputElement>('enabled').checked = config.enabled;
   draftBackend = config.backend;
+  draftUsb = config.usb ?? 'off';
   draftPortMode = config.port_mode;
   get<HTMLInputElement>('fixed-port').value = String(config.fixed_port);
   get<HTMLInputElement>('mdns-enabled').checked = config.mdns_enabled;
@@ -877,6 +884,16 @@ get<HTMLInputElement>('enabled').addEventListener('change', () => {
   );
 });
 
+document.querySelectorAll<HTMLButtonElement>('#usb-group button').forEach((btn) => {
+  btn.addEventListener('click', () => {
+    const value = btn.dataset.usb;
+    if (value === 'off' || value === 'boot' || value === 'always') {
+      draftUsb = value;
+      syncSegmented();
+    }
+  });
+});
+
 document.querySelectorAll<HTMLButtonElement>('#backend-group button').forEach((btn) => {
   btn.addEventListener('click', () => {
     const next = btn.dataset.backend;
@@ -947,6 +964,7 @@ get('settings').addEventListener('submit', (event) => {
   const config: Config = {
     enabled: current.config.enabled,
     backend: draftBackend,
+    usb: draftUsb,
     port_mode: draftPortMode,
     fixed_port: port,
     mdns_enabled: get<HTMLInputElement>('mdns-enabled').checked,

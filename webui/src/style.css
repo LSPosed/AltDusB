@@ -761,6 +761,14 @@ button:disabled {
   white-space: nowrap;
 }
 
+#usb-group {
+  grid-auto-columns: auto;
+}
+
+#usb-group button {
+  padding-inline: clamp(6px, 2.5vw, 13px);
+}
+
 .segmented button[aria-pressed='true'] {
   background: var(--surface-elevated);
   color: var(--text);

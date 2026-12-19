@@ -1,13 +1,13 @@
-use altdb::config::{Control, DATA_DIR};
-use altdb::unix::{daemon, ksu, pty, services, worker};
+use altdusb::config::{Control, DATA_DIR};
+use altdusb::unix::{daemon, ksu, pty, services, worker};
 use anyhow::{Result, bail, ensure};
 use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD};
 use std::path::Path;
 
 fn main() {
     if let Err(e) = run() {
-        eprintln!("altdb: {e}");
-        if e.is::<altdb::unix::store::AlreadyRunning>() {
+        eprintln!("AltDusB: {e}");
+        if e.is::<altdusb::unix::store::AlreadyRunning>() {
             std::process::exit(73);
         }
         std::process::exit(1);
@@ -18,7 +18,7 @@ fn run() -> Result<()> {
     let args: Vec<String> = std::env::args().skip(1).collect();
     if args.is_empty() || args[0] == "--help" {
         println!(
-            "altdb {}\n  daemon\n  ctl <status|logs|pair-start|pair-stop|toggle|stop>\n  ctl --request <base64url-json>\n  doctor",
+            "AltDusB {}\n  daemon\n  ctl <status|logs|pair-start|pair-stop|toggle|stop>\n  ctl --request <base64url-json>\n  doctor",
             env!("CARGO_PKG_VERSION")
         );
         return Ok(());
@@ -33,6 +33,19 @@ fn run() -> Result<()> {
             ensure!(args.len() == 1, "unexpected daemon options");
             daemon::run(path, false)
         }
+        "usb-managed" if args.len() == 1 => altdusb::unix::usb::managed(),
+        "usb-guard" if args.len() == 1 => altdusb::unix::usb::guard(),
+        "usb-session" => {
+            use altdusb::unix::usb::{self, Lifetime};
+            match &args[1..] {
+                [] => usb::run(Lifetime::Runtime, false),
+                [flag] if flag == "--standalone" => usb::run(Lifetime::Runtime, true),
+                [flag] if flag == "--early" => usb::run(Lifetime::Boot, true),
+                [flag] if flag == "--until-boot-complete" => usb::run(Lifetime::Boot, false),
+                _ => bail!("invalid USB session mode"),
+            }
+        }
+        "usb-worker" if args.len() == 1 => altdusb::unix::usb::worker(),
         "worker" => worker::run(),
         "service" => services::run(),
         "pty" => pty::run(),
@@ -107,7 +120,7 @@ fn run() -> Result<()> {
                 let enabled = reply["data"]["config"]["enabled"]
                     .as_bool()
                     .ok_or_else(|| anyhow::anyhow!("invalid toggle response"))?;
-                println!("altdb {}", if enabled { "enabled" } else { "disabled" });
+                println!("AltDusB {}", if enabled { "enabled" } else { "disabled" });
             } else {
                 println!("{reply}");
             }

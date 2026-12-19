@@ -115,11 +115,7 @@ fn verify_unix_peer(fd: RawFd, policy: &UnixPeerPolicy, test: bool) -> io::Resul
             "cannot read unix peer credentials",
         ));
     }
-    let expected_uid = if test {
-        unsafe { libc::geteuid() }
-    } else {
-        0
-    };
+    let expected_uid = if test { unsafe { libc::geteuid() } } else { 0 };
     if cred.uid != expected_uid {
         return Err(io::Error::new(
             io::ErrorKind::PermissionDenied,
@@ -399,9 +395,25 @@ mod tests {
     #[test]
     fn listener_descriptor_must_match_selected_backend() {
         let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
-        assert!(Listener::new(listener.into(), Backend::Vsock, UnixPeerPolicy::default(), true).is_err());
+        assert!(
+            Listener::new(
+                listener.into(),
+                Backend::Vsock,
+                UnixPeerPolicy::default(),
+                true
+            )
+            .is_err()
+        );
         let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
-        assert!(Listener::new(listener.into(), Backend::Unix, UnixPeerPolicy::default(), true).is_err());
+        assert!(
+            Listener::new(
+                listener.into(),
+                Backend::Unix,
+                UnixPeerPolicy::default(),
+                true
+            )
+            .is_err()
+        );
     }
 
     #[test]
@@ -413,17 +425,17 @@ mod tests {
         use std::os::unix::net::SocketAddr;
 
         let ep = Endpoint::Unix {
-            path: "/data/adb/altdb/transport.sock".into(),
+            path: "/data/adb/altdusb/transport.sock".into(),
         };
         assert_eq!(
             serde_json::from_str::<Endpoint>(&serde_json::to_string(&ep).unwrap()).unwrap(),
             ep
         );
-        assert_eq!(ep.display(), "unix:/data/adb/altdb/transport.sock");
+        assert_eq!(ep.display(), "unix:/data/adb/altdusb/transport.sock");
         assert!(ep.tcp().is_none());
 
         let bind_abstract = |suffix: &str| {
-            let name = format!("altdb-test-{}-{suffix}", std::process::id());
+            let name = format!("altdusb-test-{}-{suffix}", std::process::id());
             let addr = SocketAddr::from_abstract_name(name.as_bytes()).unwrap();
             let listener = UnixListener::bind_addr(&addr).unwrap();
             listener.set_nonblocking(true).unwrap();
@@ -495,13 +507,11 @@ mod tests {
             Err(error)
                 if cfg!(target_os = "android")
                     && unsafe { libc::geteuid() } != 0
-                    && error
-                        .chain()
-                        .any(|cause| {
-                            cause
-                                .downcast_ref::<io::Error>()
-                                .is_some_and(|e| e.kind() == io::ErrorKind::PermissionDenied)
-                        }) =>
+                    && error.chain().any(|cause| {
+                        cause
+                            .downcast_ref::<io::Error>()
+                            .is_some_and(|e| e.kind() == io::ErrorKind::PermissionDenied)
+                    }) =>
             {
                 // Unprivileged Android shell cannot bind sock_file in /data/local/tmp under SELinux.
                 return;

@@ -147,8 +147,42 @@ pub fn run(
     Packet::new(CNXN, VERSION, max as u32, banner).write(&mut tls, false)?;
     tls.flush()?;
     tls.nonblocking()?;
+    serve(tls, broker, transport, max, &cancel)
+}
+
+/// Packet output preserves USB transfer boundaries. TCP and vsock continue to
+/// send complete packets to the TLS record layer.
+pub(super) trait Link: Read {
+    fn input_fd(&self) -> std::os::fd::RawFd;
+    fn queued(&self) -> usize;
+    fn send(&mut self, packet: &Packet) -> io::Result<()>;
+    fn flush_output(&mut self) -> io::Result<()>;
+}
+
+impl Link for Tls {
+    fn input_fd(&self) -> std::os::fd::RawFd {
+        self.socket().as_raw_fd()
+    }
+    fn queued(&self) -> usize {
+        Tls::queued(self)
+    }
+    fn send(&mut self, packet: &Packet) -> io::Result<()> {
+        packet.write(self, false)
+    }
+    fn flush_output(&mut self) -> io::Result<()> {
+        self.flush()
+    }
+}
+
+pub(super) fn serve(
+    link: impl Link,
+    broker: Broker,
+    transport: u64,
+    max: usize,
+    cancel: &AtomicBool,
+) -> Result<()> {
     let mut state = Connection {
-        tls,
+        link,
         broker,
         transport,
         max,
@@ -161,7 +195,7 @@ pub fn run(
         let mut work = false;
         let mut buf = [0; CHUNK];
         for _ in 0..16 {
-            match state.tls.read(&mut buf) {
+            match state.link.read(&mut buf) {
                 Ok(0) => return Ok(()),
                 Ok(n) => {
                     state.input.extend_from_slice(&buf[..n]);
@@ -178,7 +212,7 @@ pub fn run(
         }
         work |= state.services()?;
         work |= state.reverse_accept()?;
-        match state.tls.flush() {
+        match state.link.flush_output() {
             Ok(()) => {}
             Err(e) if e.kind() == io::ErrorKind::WouldBlock => {}
             Err(e) => return Err(e.into()),
@@ -190,8 +224,8 @@ pub fn run(
     Ok(())
 }
 
-struct Connection {
-    tls: Tls,
+struct Connection<L> {
+    link: L,
     broker: Broker,
     transport: u64,
     max: usize,
@@ -201,12 +235,12 @@ struct Connection {
     input: Vec<u8>,
 }
 
-impl Connection {
+impl<L: Link> Connection<L> {
     fn wait_for_io(&self) -> io::Result<()> {
         let mut fds = vec![libc::pollfd {
-            fd: self.tls.socket().as_raw_fd(),
+            fd: self.link.input_fd(),
             events: libc::POLLIN
-                | if self.tls.queued() > 0 {
+                | if self.link.queued() > 0 {
                     libc::POLLOUT
                 } else {
                     0
@@ -222,7 +256,7 @@ impl Connection {
                 if stream.opening.is_none()
                     && stream.closing.is_none()
                     && !stream.waiting
-                    && self.tls.queued() < 4 * 1024 * 1024
+                    && self.link.queued() < 4 * 1024 * 1024
                 {
                     events |= libc::POLLIN;
                 }
@@ -258,7 +292,7 @@ impl Connection {
     }
 
     fn packet(&mut self, command: u32, a: u32, b: u32, data: impl Into<Vec<u8>>) -> Result<()> {
-        Packet::new(command, a, b, data).write(&mut self.tls, false)?;
+        self.link.send(&Packet::new(command, a, b, data))?;
         Ok(())
     }
 
@@ -393,7 +427,7 @@ impl Connection {
                 enable: name == "root:",
             }) {
                 Ok((message, _)) => message,
-                Err(e) => format!("altdb: {e}\n"),
+                Err(e) => format!("AltDusB: {e}\n"),
             };
             return Ok(Source::Bytes(Cursor::new(message.into_bytes())));
         }
@@ -450,7 +484,7 @@ impl Connection {
                 }
                 continue;
             }
-            if s.opening.is_none() && !s.waiting && self.tls.queued() < 4 * 1024 * 1024 {
+            if s.opening.is_none() && !s.waiting && self.link.queued() < 4 * 1024 * 1024 {
                 let mut data = vec![0; self.max.min(CHUNK)];
                 match s.source.read(&mut data) {
                     Ok(0) => closed.push(id),
@@ -466,7 +500,7 @@ impl Connection {
             }
         }
         for packet in events {
-            packet.write(&mut self.tls, false)?;
+            self.link.send(&packet)?;
         }
         for id in closed {
             if let Some(s) = self.streams.remove(&id) {
@@ -481,7 +515,7 @@ impl Connection {
         if command == "list-forward" {
             let mut list = String::new();
             for (local, r) in &self.reverse {
-                list.push_str(&format!("altdb {local} {}\n", r.target));
+                list.push_str(&format!("altdusb {local} {}\n", r.target));
             }
             return Ok(format!("{:04x}{list}", list.len()).into_bytes());
         }

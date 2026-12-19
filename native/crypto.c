@@ -9,6 +9,7 @@
 #include <openssl/evp.h>
 #include <openssl/hkdf.h>
 #include <openssl/mem.h>
+#include <openssl/nid.h>
 #include <openssl/pem.h>
 #include <openssl/rand.h>
 #include <openssl/rsa.h>
@@ -86,34 +87,42 @@ done:
 }
 
 /* Android RSAPublicKey is 524 bytes, little endian; validate its modulus size. */
-int altdb_android_key_fingerprint(const uint8_t *raw, size_t len, uint8_t out[32]) {
+static RSA *android_key(const uint8_t *raw, size_t len) {
     if (len != 524 || raw[0] != 64 || raw[1] || raw[2] || raw[3])
-        return 0;
+        return NULL;
     uint8_t modulus[256];
     for (size_t i = 0; i < sizeof(modulus); i++)
         modulus[i] = raw[8 + 255 - i];
     uint32_t exponent = (uint32_t)raw[520] | (uint32_t)raw[521] << 8 | (uint32_t)raw[522] << 16 |
                         (uint32_t)raw[523] << 24;
     if (exponent != 65537 || !(modulus[255] & 1) || !(modulus[0] & 128))
-        return 0;
+        return NULL;
     RSA *rsa = RSA_new();
-    EVP_PKEY *key = EVP_PKEY_new();
     BIGNUM *n = BN_bin2bn(modulus, 256, NULL), *e = BN_new();
-    int ok = 0;
-    if (!rsa || !key || !n || !e || !BN_set_word(e, exponent))
-        goto done;
-    if (!RSA_set0_key(rsa, n, e, NULL))
-        goto done;
-    n = NULL;
-    e = NULL;
-    if (!EVP_PKEY_set1_RSA(key, rsa))
-        goto done;
-    ok = fingerprint(key, out);
-done:
-    BN_free(n);
-    BN_free(e);
+    if (!rsa || !n || !e || !BN_set_word(e, exponent) || !RSA_set0_key(rsa, n, e, NULL)) {
+        BN_free(n);
+        BN_free(e);
+        RSA_free(rsa);
+        return NULL;
+    }
+    return rsa;
+}
+
+int altdb_android_key_fingerprint(const uint8_t *raw, size_t len, uint8_t out[32]) {
+    RSA *rsa = android_key(raw, len);
+    EVP_PKEY *key = EVP_PKEY_new();
+    int ok = rsa && key && EVP_PKEY_set1_RSA(key, rsa) && fingerprint(key, out);
     RSA_free(rsa);
     EVP_PKEY_free(key);
+    return ok;
+}
+
+// The stock ADB AUTH challenge is already a 20-byte digest.
+int altdb_usb_verify(const uint8_t *raw, size_t len, const uint8_t token[20],
+                     const uint8_t signature[256]) {
+    RSA *rsa = android_key(raw, len);
+    int ok = rsa && RSA_verify(NID_sha1, token, 20, signature, 256, rsa);
+    RSA_free(rsa);
     return ok;
 }
 

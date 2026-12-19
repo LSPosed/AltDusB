@@ -1,6 +1,6 @@
-id=altdb
-name=altdb
+id=altdusb
+name=AltDusB
 version=v@CARGO_VERSION@
 versionCode=@GIT_COMMIT_COUNT@
-author=Nullptr
-description=Alternative adb server over TCP, vsock, or Unix socket
+author=Nullptr, yujincheng08
+description=ADB over TCP, vsock, or Unix sockets with optional USB rescue

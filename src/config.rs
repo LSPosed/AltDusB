@@ -3,7 +3,7 @@ use serde::{Deserialize, Serialize};
 use std::collections::BTreeSet;
 
 pub const MIN_KSU: u32 = 32525;
-pub const DATA_DIR: &str = "/data/adb/altdb";
+pub const DATA_DIR: &str = "/data/adb/altdusb";
 pub const MAX_HOSTS: usize = 32;
 pub const MAX_INTERFACES: usize = 32;
 pub const MAX_TRANSPORTS: usize = 8;
@@ -17,6 +17,15 @@ pub fn valid_interface_name(name: &str) -> bool {
         && name
             .bytes()
             .all(|b| b.is_ascii_alphanumeric() || b == b'_' || b == b'-')
+}
+
+#[derive(Clone, Copy, Debug, Default, Deserialize, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum UsbMode {
+    #[default]
+    Off,
+    Boot,
+    Always,
 }
 
 #[derive(Clone, Copy, Debug, Default, Deserialize, Serialize, PartialEq, Eq)]
@@ -36,20 +45,11 @@ pub enum PortMode {
     Fixed,
 }
 
-#[derive(Clone, Debug, Deserialize, Serialize, PartialEq, Eq)]
+#[derive(Clone, Debug, Default, Deserialize, Serialize, PartialEq, Eq)]
 #[serde(deny_unknown_fields)]
 pub struct UnixPeerPolicy {
     pub require_ancestor_pidns: bool,
     pub peer_context: Option<String>,
-}
-
-impl Default for UnixPeerPolicy {
-    fn default() -> Self {
-        Self {
-            require_ancestor_pidns: false,
-            peer_context: None,
-        }
-    }
 }
 
 #[derive(Clone, Debug, Deserialize, Serialize, PartialEq, Eq)]
@@ -57,6 +57,8 @@ pub struct Config {
     pub enabled: bool,
     #[serde(default)]
     pub backend: Backend,
+    #[serde(default)]
+    pub usb: UsbMode,
     pub port_mode: PortMode,
     pub fixed_port: u16,
     #[serde(default = "default_mdns_enabled")]
@@ -81,6 +83,7 @@ impl Default for Config {
         Self {
             enabled: true,
             backend: Backend::Tcp,
+            usb: UsbMode::Off,
             port_mode: PortMode::Random,
             fixed_port: 5555,
             mdns_enabled: true,
@@ -202,6 +205,24 @@ mod tests {
         )
         .unwrap();
         assert_eq!(c, Config::default());
+    }
+    #[test]
+    fn usb_modes_do_not_restart_network() {
+        assert_eq!(Config::default().usb, UsbMode::Off);
+        for backend in [Backend::Tcp, Backend::Vsock, Backend::Unix] {
+            let old = Config {
+                backend,
+                ..Config::default()
+            };
+            for usb in [UsbMode::Off, UsbMode::Boot, UsbMode::Always] {
+                let next = Config { usb, ..old.clone() };
+                assert!(!old.endpoints_changed(&next));
+                assert_eq!(
+                    serde_json::from_value::<Config>(serde_json::to_value(&next).unwrap()).unwrap(),
+                    next
+                );
+            }
+        }
     }
     #[test]
     fn reject_privileged_port() {

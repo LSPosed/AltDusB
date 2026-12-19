@@ -25,7 +25,7 @@ pub struct Store {
 pub struct AlreadyRunning;
 impl std::fmt::Display for AlreadyRunning {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.write_str("altdb is already running")
+        f.write_str("AltDusB is already running")
     }
 }
 
@@ -97,6 +97,47 @@ fn read<T: DeserializeOwned>(path: &Path) -> Result<T> {
     Ok(serde_json::from_reader(file)?)
 }
 
+fn validate_hosts(hosts: &[Host]) -> Result<()> {
+    ensure!(hosts.len() <= MAX_HOSTS, "too many stored hosts");
+    for host in hosts {
+        ensure!(
+            crypto::host_key(&host.public_key)?.0 == host.fingerprint,
+            "host fingerprint mismatch"
+        );
+    }
+    Ok(())
+}
+
+/// Read only the two atomically published files. Never take the writer lock,
+/// initialize defaults, load TLS private keys or modify permissions.
+pub(super) fn usb_snapshot(path: &Path) -> Result<(Config, Vec<Host>)> {
+    use std::os::unix::fs::MetadataExt;
+    fn private(meta: &fs::Metadata) -> bool {
+        meta.uid() == unsafe { libc::geteuid() } && meta.mode() & 0o077 == 0
+    }
+    fn load<T: DeserializeOwned>(path: &Path) -> Result<T> {
+        let file = OpenOptions::new()
+            .read(true)
+            .custom_flags(libc::O_NOFOLLOW | libc::O_CLOEXEC | libc::O_NONBLOCK)
+            .open(path)?;
+        let meta = file.metadata()?;
+        ensure!(
+            meta.is_file() && private(&meta) && meta.len() <= 1024 * 1024,
+            "invalid USB state file"
+        );
+        Ok(serde_json::from_reader(file)?)
+    }
+    let dir = fs::symlink_metadata(path)?;
+    ensure!(dir.is_dir() && private(&dir), "invalid USB state directory");
+    let config: Config = load(&path.join("config.json"))?;
+    config.validate()?;
+    ensure!(config.enabled, "AltDusB disabled");
+    let hosts: Vec<Host> = load(&path.join("hosts.json"))?;
+    validate_hosts(&hosts)?;
+    ensure!(!hosts.is_empty(), "pair a computer first");
+    Ok((config, hosts))
+}
+
 impl Store {
     pub fn open(path: &Path) -> Result<Self> {
         fs::create_dir_all(path)?;
@@ -141,13 +182,7 @@ impl Store {
         } else {
             vec![]
         };
-        ensure!(hosts.len() <= MAX_HOSTS, "too many stored hosts");
-        for host in &hosts {
-            ensure!(
-                crypto::host_key(&host.public_key)?.0 == host.fingerprint,
-                "host fingerprint mismatch"
-            );
-        }
+        validate_hosts(&hosts)?;
         Ok(Self {
             path: path.to_owned(),
             config,

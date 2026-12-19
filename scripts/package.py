@@ -17,7 +17,7 @@ args = parser.parse_args()
 target_dir = pathlib.Path(os.environ.get("CARGO_TARGET_DIR", ROOT / "target"))
 if not target_dir.is_absolute():
     target_dir = ROOT / target_dir
-binary = target_dir / "aarch64-linux-android/release/altdb"
+binary = target_dir / "aarch64-linux-android/release/altdusb"
 version = tomllib.loads((ROOT / "Cargo.toml").read_text(encoding="utf-8"))["package"]["version"]
 module_prop = (
     (ROOT / "module/module.prop").read_text(encoding="utf-8").replace("@CARGO_VERSION@", version)
@@ -81,14 +81,14 @@ version_code = subprocess.check_output(
 module_prop = module_prop.replace("@GIT_COMMIT_COUNT@", version_code)
 assert (ROOT / "webui/dist/index.html").is_file(), "Build WebUI first"
 files = {
-    "bin/altdb": binary,
+    "bin/altdusb": binary,
     "README.md": ROOT / "README.md",
 }
 for folder, prefix in [(ROOT / "module", ""), (ROOT / "webui/dist", "webroot/")]:
     for path in folder.rglob("*"):
         if path.is_file():
             files[prefix + path.relative_to(folder).as_posix()] = path
-output = ROOT / f"dist/altdb-v{version}-arm64.zip"
+output = ROOT / f"dist/AltDusB-v{version}-arm64.zip"
 output.parent.mkdir(exist_ok=True)
 with zipfile.ZipFile(output, "w", compression=zipfile.ZIP_DEFLATED, compresslevel=9) as archive:
     for name, path in sorted(files.items()):

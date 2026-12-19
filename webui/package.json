@@ -1,6 +1,6 @@
 {
-  "name": "altdb-webui",
-  "version": "0.1.0",
+  "name": "altdusb-webui",
+  "version": "0.4.1",
   "private": true,
   "type": "module",
   "scripts": {

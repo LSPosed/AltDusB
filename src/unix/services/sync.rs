@@ -213,7 +213,7 @@ fn send_file<S: Read + Write>(stream: &mut S, path: &Path, mode: u32) -> Result<
         .unwrap_or_else(|| Path::new("."));
     fs::create_dir_all(parent)?;
     let temp = parent.join(format!(
-        ".altdb-push-{}",
+        ".altdusb-push-{}",
         crate::crypto::hex(&crate::crypto::random::<8>()?)
     ));
     let result = (|| -> Result<()> {

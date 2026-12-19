@@ -39,7 +39,7 @@ def main():
     parser.add_argument("--busybox", type=Path, help="run module scripts in standalone BusyBox")
     args = parser.parse_args()
     binary = str(args.binary.resolve())
-    with tempfile.TemporaryDirectory(prefix="altdb-service-") as folder:
+    with tempfile.TemporaryDirectory(prefix="altdusb-service-") as folder:
         root = Path(folder)
         state = root / "state"
         boot = root / "boot"
@@ -59,9 +59,9 @@ def main():
         scripts = Path(__file__).resolve().parents[1] / "module"
         for name in ("watchdog.sh", "emulated-soft-reboot.sh"):
             source = (scripts / name).read_text()
-            assert source.count("STATE=/data/adb/altdb") == 1
+            assert source.count("STATE=/data/adb/altdusb") == 1
             (module / name).write_text(
-                source.replace("STATE=/data/adb/altdb", f"STATE={shlex.quote(str(state))}")
+                source.replace("STATE=/data/adb/altdusb", f"STATE={shlex.quote(str(state))}")
             )
         for name in ("hotinstall.sh", "post-fs-data.sh"):
             (module / name).write_text(
@@ -70,7 +70,7 @@ def main():
                 )
             )
         (bin_dir / "getprop").write_text(f"#!/bin/sh\ncat {shlex.quote(str(boot))}\n")
-        (bin_dir / "altdb").write_text(
+        (bin_dir / "altdusb").write_text(
             "#!/bin/sh\n"
             'if [ "$1" = ctl ]; then\ncase "$2" in\n'
             f"stop) exec {shlex.quote(binary)} test-ctl {shlex.quote(str(state))} "
@@ -326,7 +326,7 @@ def main():
             print("PASS update stops early watchdog before boot completed", flush=True)
 
             # There may be no control socket while the watchdog is backing off.
-            (bin_dir / "altdb").write_text(
+            (bin_dir / "altdusb").write_text(
                 '#!/bin/sh\n[ "$1" != ctl ] || exit 1\n'
                 f"echo $$ >> {shlex.quote(str(starts))}\n"
                 "echo 'simulated daemon startup failure' >&2\nexit 1\n"

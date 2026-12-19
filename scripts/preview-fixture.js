@@ -1,5 +1,5 @@
 const fixture = {
-    version: '0.3.1',
+    version: '0.4.1',
     state: 'running',
     reason: '',
     root: false,
@@ -7,6 +7,7 @@ const fixture = {
     config: {
         enabled: true,
         backend: 'tcp',
+        usb: 'off',
         port_mode: 'random',
         fixed_port: 5555,
         mdns_enabled: true,
@@ -43,7 +44,7 @@ if (scenario === 'paused') {
     fixture.endpoints = ['vsock:3:5555'];
 } else if (scenario === 'unix') {
     fixture.config.backend = 'unix';
-    fixture.endpoints = ['unix:/data/adb/altdb/transport.sock'];
+    fixture.endpoints = ['unix:/data/adb/altdusb/transport.sock'];
 } else if (scenario === 'root') {
     fixture.root = true;
     fixture.config.allow_adb_root = true;
@@ -58,7 +59,7 @@ if (scenario === 'paused') {
 window.ksu = {
     exec(command, options, callback) {
         const match = command.match(
-            /^\/data\/adb\/modules\/altdb\/bin\/altdb ctl --request '([\w-]+)'$/,
+            /^\/data\/adb\/modules\/altdusb\/bin\/altdusb ctl --request '([\w-]+)'$/,
         );
         if (!match) throw new Error('Unexpected fixture command');
         const request = JSON.parse(atob(match[1].replaceAll('-', '+').replaceAll('_', '/')));
@@ -85,7 +86,7 @@ window.ksu = {
                 : request.config.backend === 'vsock'
                   ? ['vsock:3:5555']
                   : request.config.backend === 'unix'
-                    ? ['unix:/data/adb/altdb/transport.sock']
+                    ? ['unix:/data/adb/altdusb/transport.sock']
                     : fixture.interfaces
                           .filter((iface) =>
                               selected.length ? selected.includes(iface.name) : iface.wifi,

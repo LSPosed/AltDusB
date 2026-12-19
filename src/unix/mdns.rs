@@ -250,7 +250,7 @@ mod tests {
             address: Ipv4Addr::new(192, 168, 1, 2),
             port: 5555,
         };
-        let b = response("altdb-test", &[ep], Some(32000), 120);
+        let b = response("altdusb-test", &[ep], Some(32000), 120);
         assert_eq!(u16::from_be_bytes([b[6], b[7]]), 7);
         assert!(
             b.windows(CONNECT.split('.').next().unwrap().len())

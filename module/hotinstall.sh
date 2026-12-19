@@ -6,7 +6,7 @@ export ASH_STANDALONE=1
 # KernelSU has already replaced the module directory and loaded sepolicy.rule.
 # Stop the old watchdog too, even though hot installs leave no update flag.
 if ! "$BUSYBOX" sh "$MODDIR/emulated-soft-reboot.sh" --force; then
-  echo "! altdb: could not stop the previous service; reboot to apply the update"
+  echo "! AltDusB: could not stop the previous service; reboot to apply the update"
   exit 1
 fi
 
@@ -18,8 +18,8 @@ fi
 if [ "$(getprop sys.boot_completed)" = 1 ]; then
   if ! "$BUSYBOX" timeout 4 "$BUSYBOX" sh -c '
     until "$1" ctl status >/dev/null 2>&1; do sleep 0.2; done
-  ' altdb "$MODDIR/bin/altdb"; then
-    echo "! altdb: control socket did not become available; check /data/adb/altdb/service.log"
+  ' altdusb "$MODDIR/bin/altdusb"; then
+    echo "! AltDusB: control socket did not become available; check /data/adb/altdusb/service.log"
     exit 1
   fi
 fi

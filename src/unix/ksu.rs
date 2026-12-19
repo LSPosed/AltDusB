@@ -193,7 +193,7 @@ pub fn restrict_network(test: bool) -> Result<()> {
     }
     prevent_escalation()?;
     identity(2000, &[3003])?;
-    context("u:r:altdb_net:s0")?;
+    context("u:r:altdusb_net:s0")?;
     ensure!(
         unsafe { libc::prctl(libc::PR_SET_NO_NEW_PRIVS, 1, 0, 0, 0) } == 0,
         "no_new_privs failed"
@@ -470,6 +470,18 @@ impl NativeMonitor {
         })
     }
 
+    pub(super) fn wait_first_check(&self) -> Result<()> {
+        let start = Instant::now();
+        while self.snapshot.lock().unwrap().is_none() {
+            ensure!(
+                start.elapsed() < Duration::from_secs(3),
+                "native debugging check timed out"
+            );
+            std::thread::sleep(Duration::from_millis(20));
+        }
+        Ok(())
+    }
+
     pub fn status(&self, running: bool) -> (Option<String>, bool) {
         match &*self.snapshot.lock().unwrap() {
             None => (
@@ -493,7 +505,11 @@ impl NativeMonitor {
     }
 }
 
-fn native_processes() -> Result<Option<String>> {
+pub(super) fn native_processes() -> Result<Option<String>> {
+    Ok(process_running("adbd")?.then(|| "A running native adbd process was detected".into()))
+}
+
+pub(super) fn process_running(process: &str) -> Result<bool> {
     // Detect an adbd launched outside init as well. Vanishing /proc entries are
     // normal; unreadable process state is conservatively treated as unknown.
     for entry in fs::read_dir("/proc")? {
@@ -507,8 +523,8 @@ fn native_processes() -> Result<Option<String>> {
             continue;
         }
         match fs::read_to_string(entry.path().join("comm")) {
-            Ok(name) if name.trim() == "adbd" => {
-                return Ok(Some("A running native adbd process was detected".into()));
+            Ok(name) if name.trim() == process => {
+                return Ok(true);
             }
             Ok(_) => {}
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
@@ -516,7 +532,7 @@ fn native_processes() -> Result<Option<String>> {
             Err(e) => return Err(e.into()),
         }
     }
-    Ok(None)
+    Ok(false)
 }
 
 fn read_native_settings() -> Result<Option<String>> {

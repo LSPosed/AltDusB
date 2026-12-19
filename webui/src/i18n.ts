@@ -1,5 +1,8 @@
 const english = {
   backend: 'Backend',
+  usb_off: 'Off',
+  usb_boot: 'Boot only',
+  usb_always: 'Always',
   language: 'Language',
   language_auto: 'System',
   dismiss: 'Dismiss',
@@ -15,7 +18,7 @@ const english = {
   settings: 'Settings',
   unsaved: 'Unsaved',
   discard: 'Reset',
-  enable: 'Enable altdb',
+  enable: 'Enable AltDusB',
   port: 'Connection port',
   port_random: 'Random',
   port_fixed: 'Fixed',
@@ -45,7 +48,7 @@ const english = {
   state_starting: 'Starting',
   unavailable: 'Service unavailable',
   encoding_failed: 'Could not encode the request',
-  no_service: 'Service is not running. Check module status or run altdb doctor',
+  no_service: 'Service is not running. Check module status or run altdusb doctor',
   invalid_reply: 'Invalid service response',
   failed: 'Operation failed',
   error_detail: 'Operation failed: {detail}',
@@ -72,11 +75,14 @@ const english = {
 export type MessageKey = keyof typeof english;
 export type Locale = 'en' | 'zh-CN';
 export type LanguagePreference = 'auto' | Locale;
-export const languageStorageKey = 'altdb.language';
+export const languageStorageKey = 'altdusb.language';
 export const messages = {
   en: english,
   'zh-CN': {
     backend: '传输后端',
+    usb_off: '关闭',
+    usb_boot: '仅开机',
+    usb_always: '永久',
     language: '语言',
     language_auto: '跟随系统',
     dismiss: '关闭',
@@ -92,7 +98,7 @@ export const messages = {
     settings: '设置',
     unsaved: '未保存',
     discard: '重置',
-    enable: '启用 altdb',
+    enable: '启用 AltDusB',
     port: '通信端口',
     port_random: '随机',
     port_fixed: '固定',
@@ -122,7 +128,7 @@ export const messages = {
     state_starting: '启动中',
     unavailable: '服务不可用',
     encoding_failed: '请求编码失败',
-    no_service: '服务未运行，请检查模块状态或运行 altdb doctor',
+    no_service: '服务未运行，请检查模块状态或运行 altdusb doctor',
     invalid_reply: '服务返回无效响应',
     failed: '操作失败',
     error_detail: '操作失败：{detail}',
@@ -228,7 +234,7 @@ export const backendMessages: Record<string, string> = {
   'pairing window expired': '配对窗口已到期',
   'host is no longer authorized': '主机授权已被撤销',
   'root required': '需要 root 权限',
-  'adb root is disabled in altdb': 'altdb 已禁用 adb root',
+  'adb root is disabled in AltDusB': 'AltDusB 已禁用 adb root',
   'network worker unavailable': '网络进程不可用',
   'connection limit reached': '已达到连接数量上限',
 };

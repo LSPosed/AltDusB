@@ -6,7 +6,7 @@ MODDIR=${0%/*}
 [ -f "$MODDIR/update" ] || [ "$1" = --force ] || exit 0
 
 umask 077
-STATE=/data/adb/altdb
+STATE=/data/adb/altdusb
 [ ! -L "$STATE" ] || exit 1
 [ -d "$STATE" ] || exit 0
 for FILE in service.stop service.lock daemon.lock; do
@@ -18,7 +18,7 @@ done
 : >"$STATE/service.stop" || exit 1
 # Hot install scripts have a 30-second budget. Bound the CLI call and share
 # the remaining wait budget across both locks.
-timeout 5 "$MODDIR/bin/altdb" ctl stop >/dev/null 2>&1
+timeout 5 "$MODDIR/bin/altdusb" ctl stop >/dev/null 2>&1
 
 # ctl stop acknowledges the request before shutdown finishes. Wait for both
 # owners to exit so the new service cannot lose the race for either lock.

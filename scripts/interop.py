@@ -102,7 +102,7 @@ class Echo:
         self.socket.close()
 
 
-with tempfile.TemporaryDirectory(prefix="altdb-interop-") as folder:
+with tempfile.TemporaryDirectory(prefix="altdusb-interop-") as folder:
     root = pathlib.Path(folder)
     state = root / "state"
     environment = dict(os.environ)
@@ -358,7 +358,7 @@ with tempfile.TemporaryDirectory(prefix="altdb-interop-") as folder:
         echoes.append(echo)
         forward = int(run("-s", address, "forward", "tcp:0", f"tcp:{echo.port}").stdout.strip())
         exchange(("127.0.0.1", forward), b"forward\x00" * 8192)
-        abstract = f"altdb-test-{os.getpid()}"
+        abstract = f"altdusb-test-{os.getpid()}"
         local = Echo("\0" + abstract)
         echoes.append(local)
         forward_unix = int(

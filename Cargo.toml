@@ -1,10 +1,12 @@
 [package]
-name = "altdb"
+name = "altdusb"
 version = "0.4.1"
+authors = ["Nullptr", "yujincheng08"]
+repository = "https://github.com/LSPosed/AltDusB"
 edition = "2024"
 rust-version = "1.88"
 license = "Apache-2.0"
-description = "A paired, TLS-only Android debugging daemon for KernelSU"
+description = "Android debugging daemon for KernelSU with TLS networking and optional USB rescue"
 build = "build.rs"
 
 [dependencies]

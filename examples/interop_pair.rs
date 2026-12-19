@@ -1,5 +1,5 @@
 //! Loopback-only authentication fixture; not the Android daemon.
-use altdb::{
+use altdusb::{
     crypto::{Identity, Tls, host_key},
     pairing,
     protocol::*,
@@ -28,7 +28,7 @@ fn main() -> Result<()> {
         CNXN,
         VERSION,
         MAX_PAYLOAD as u32,
-        b"device::ro.product.name=altdb_auth_fixture;features=;\0".to_vec(),
+        b"device::ro.product.name=altdusb_auth_fixture;features=;\0".to_vec(),
     )
     .write(&mut tls, false)?;
     tls.flush()?;

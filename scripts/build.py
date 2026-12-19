@@ -34,7 +34,7 @@ def run(*args, cwd=ROOT):
 
 
 def flash(adb, archive, reboot):
-    remote = f"/data/local/tmp/altdb-{uuid.uuid4().hex}.zip"
+    remote = f"/data/local/tmp/altdusb-{uuid.uuid4().hex}.zip"
 
     def su(command):
         return adb + ["shell", "su -c " + shlex.quote(command)]
@@ -61,7 +61,7 @@ def main():
     parser.add_argument(
         "--binary-only",
         action="store_true",
-        help="build and verify altdb ELF only; skip WebUI and module ZIP",
+        help="build and verify AltDusB ELF only; skip WebUI and module ZIP",
     )
     parser.add_argument("--reboot", action="store_true", help="reboot after a successful flash")
     parser.add_argument("-s", "--serial", help="adb device serial or IP:port for flash")
@@ -82,7 +82,7 @@ def main():
         "--locked",
         "--release",
         "--bin",
-        "altdb",
+        "altdusb",
     )
     run(sys.executable, ROOT / "scripts/package.py", "--check-binary")
     if not args.binary_only:
@@ -94,7 +94,7 @@ def main():
         version = tomllib.loads((ROOT / "Cargo.toml").read_text(encoding="utf-8"))["package"][
             "version"
         ]
-        flash(adb, ROOT / f"dist/altdb-v{version}-arm64.zip", args.reboot)
+        flash(adb, ROOT / f"dist/AltDusB-v{version}-arm64.zip", args.reboot)
 
 
 if __name__ == "__main__":

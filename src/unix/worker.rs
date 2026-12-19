@@ -42,6 +42,22 @@ impl Broker {
         }))
     }
 
+    pub(super) fn dedicated(fd: OwnedFd) -> Self {
+        let broker = Self::new(fd);
+        let shared = broker.0.clone();
+        thread::spawn(move || {
+            while let Ok((Message::Reply { id, ok, message }, fds)) =
+                ipc::receive(shared.fd.as_raw_fd())
+            {
+                if let Some(tx) = shared.pending.lock().unwrap().remove(&id) {
+                    let _ = tx.try_send((ok, message, fds));
+                }
+            }
+            shared.pending.lock().unwrap().clear();
+        });
+        broker
+    }
+
     pub fn call(&self, request: Request) -> Result<(String, Vec<OwnedFd>)> {
         let id = self.0.next.fetch_add(1, Ordering::Relaxed);
         let (tx, rx) = mpsc::sync_channel(1);

@@ -1,14 +1,16 @@
 schemaVersion: 1
-id: altdb
-name: altdb
-summary: Alternative adb server over TCP or guest-to-host vsock
+id: altdusb
+name: AltDusB
+summary: ADB over TCP, vsock, or Unix sockets with optional USB rescue
 description: README.md
 license: Apache-2.0
-homepage: https://github.com/Dr-TSNG/altdb
-support: https://github.com/Dr-TSNG/altdb/issues
+homepage: https://github.com/LSPosed/AltDusB
+support: https://github.com/LSPosed/AltDusB/issues
 tags: [tools]
 metamodule: false
 
 authors:
   - name: Nullptr
     url: https://github.com/Dr-TSNG
+  - name: yujincheng08
+    url: https://github.com/yujincheng08
