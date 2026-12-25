@@ -52,6 +52,13 @@ pub fn run() -> Result<()> {
     } else {
         None
     };
+    // App sockets (including WebView DevTools) need cross-category
+    // connectto. Only a dedicated outbound relay gets that permission.
+    if !start.bind && !start.root && start.name.starts_with("localabstract:") {
+        ksu::restrict_abstract_forward(start.test)?;
+        let socket = UnixStream::from(network::unix_socket(&start.name, false)?);
+        return relay(stream, socket);
+    }
     ksu::restrict_service(start.root, start.test)?;
     if start.bind {
         let (fd, spec) = network::reverse_listener(&start.name)?;

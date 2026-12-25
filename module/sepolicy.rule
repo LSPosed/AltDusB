@@ -27,3 +27,13 @@ allow altdusb_net system_lib_file file { read open getattr map }
 allow altdusb_net null_device chr_file { read write getattr }
 allow altdusb_net random_device chr_file { read open getattr }
 allow shell ksu unix_stream_socket { setopt ioctl shutdown }
+
+# Outbound localabstract: only. Android's MLS constraint on connectto
+# compares the relay's level with the target app's per-UID categories.
+type altdusb_forward domain
+typeattribute altdusb_forward mlstrustedsubject
+allow altdusb_forward altdusb_forward process { fork sigchld }
+allow altdusb_forward altdusb_forward unix_stream_socket { create connect read write getattr getopt setopt ioctl shutdown }
+allow altdusb_forward ksu unix_stream_socket { setopt ioctl shutdown }
+allow altdusb_forward appdomain unix_stream_socket connectto
+allow altdusb_forward shell unix_stream_socket connectto

@@ -184,6 +184,14 @@ pub fn verify_su_isolation() -> Result<()> {
 }
 
 pub fn restrict_network(test: bool) -> Result<()> {
+    restrict_worker(test, "u:r:altdusb_net:s0", &[3003])
+}
+
+pub(super) fn restrict_abstract_forward(test: bool) -> Result<()> {
+    restrict_worker(test, "u:r:altdusb_forward:s0", &[])
+}
+
+fn restrict_worker(test: bool, domain: &str, groups: &[u32]) -> Result<()> {
     if test {
         ensure!(
             !cfg!(target_os = "android"),
@@ -192,8 +200,8 @@ pub fn restrict_network(test: bool) -> Result<()> {
         return Ok(());
     }
     prevent_escalation()?;
-    identity(2000, &[3003])?;
-    context("u:r:altdusb_net:s0")?;
+    identity(2000, groups)?;
+    context(domain)?;
     ensure!(
         unsafe { libc::prctl(libc::PR_SET_NO_NEW_PRIVS, 1, 0, 0, 0) } == 0,
         "no_new_privs failed"

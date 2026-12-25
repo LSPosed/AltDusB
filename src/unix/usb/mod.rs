@@ -159,7 +159,9 @@ impl Supervisor {
                     self.children.len() < MAX_STREAMS + 16,
                     "service limit reached"
                 );
-                if name != "sync:" {
+                if name.starts_with("localabstract:") {
+                    crate::unix::network::unix_address(&name)?;
+                } else if name != "sync:" {
                     ensure!(
                         name.starts_with("shell:")
                             || name.starts_with("shell,")
