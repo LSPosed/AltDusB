@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <meta
       http-equiv="Content-Security-Policy"
-      content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'none'; object-src 'none'; base-uri 'none'"
+      content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'none'"
     />
     <meta name="color-scheme" content="dark light" />
     <title>AltDusB</title>
@@ -371,6 +371,78 @@
               <strong data-i18n="private_pts">Private PTY</strong>
               <input id="private-pts" class="switch" type="checkbox" role="switch" />
             </label>
+
+            <div class="settings-group">
+              <label class="setting-row">
+                <strong data-i18n="webui_http">WebUI over HTTP</strong>
+                <input id="webui-enabled" class="switch" type="checkbox" role="switch" />
+              </label>
+              <div id="webui-settings" hidden>
+                <div class="setting-row">
+                  <strong data-i18n="webui_port">WebUI port</strong>
+                  <div
+                    id="webui-port-mode-group"
+                    class="segmented"
+                    role="group"
+                    aria-label="WebUI port"
+                    data-i18n-aria-label="webui_port"
+                  >
+                    <button
+                      type="button"
+                      data-webui-port-mode="random"
+                      aria-pressed="true"
+                      data-i18n="port_random"
+                    >
+                      Random
+                    </button>
+                    <button
+                      type="button"
+                      data-webui-port-mode="fixed"
+                      aria-pressed="false"
+                      data-i18n="port_fixed"
+                    >
+                      Fixed
+                    </button>
+                  </div>
+                </div>
+                <div id="webui-fixed-field" class="setting-row" hidden>
+                  <label for="webui-fixed-port"
+                    ><strong data-i18n="webui_fixed_port">WebUI port number</strong></label
+                  >
+                  <input
+                    id="webui-fixed-port"
+                    class="port-input"
+                    type="number"
+                    min="1024"
+                    max="65535"
+                    inputmode="numeric"
+                    placeholder="1024–65535"
+                    value="8080"
+                    required
+                  />
+                </div>
+                <div class="setting-row">
+                  <label for="webui-password"
+                    ><strong data-i18n="webui_password">Password</strong></label
+                  >
+                  <input
+                    id="webui-password"
+                    class="context-input"
+                    type="password"
+                    maxlength="128"
+                    autocomplete="new-password"
+                  />
+                </div>
+                <p class="muted" data-i18n="webui_password_hint">
+                  Leave empty to keep the current password. Minimum 8 characters.
+                </p>
+                <p class="muted" data-i18n="webui_warning">
+                  HTTP sends the password in clear text. Use only on trusted networks.
+                </p>
+                <p id="webui-error" class="status-reason" hidden></p>
+                <div id="webui-endpoints" class="commands"></div>
+              </div>
+            </div>
           </div>
 
           <div class="form-actions">
@@ -414,5 +486,26 @@
     </main>
 
     <div id="toast" class="toast" role="status" aria-live="polite"></div>
+    <div id="login-overlay" class="login-overlay" hidden>
+      <form id="login-form" class="login-card">
+        <h2 data-i18n="login_title">Sign in to AltDusB</h2>
+        <p class="muted" data-i18n="login_hint">
+          Enter the WebUI password configured in the module settings.
+        </p>
+        <label for="login-password" data-i18n="webui_password">Password</label>
+        <input
+          id="login-password"
+          class="context-input"
+          type="password"
+          maxlength="128"
+          autocomplete="current-password"
+          required
+        />
+        <p id="login-error" class="login-error" role="alert" hidden></p>
+        <button id="login-submit" class="btn-primary btn-full" type="submit" data-i18n="login_action">
+          Sign in
+        </button>
+      </form>
+    </div>
   </body>
 </html>

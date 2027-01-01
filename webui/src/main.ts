@@ -28,6 +28,9 @@ type Config = {
   unix_peer_context: string | null;
   private_pts: boolean;
   allow_adb_root: boolean;
+  webui_enabled: boolean;
+  webui_port_mode: 'random' | 'fixed';
+  webui_fixed_port: number;
 };
 type Host = { fingerprint: string; name: string; paired_at: number; last_connected: number | null };
 type Status = {
@@ -41,12 +44,22 @@ type Status = {
   endpoints: string[];
   interfaces?: InterfaceInfo[];
   pairing: null | { code: string; expires_at: number; failures: number; endpoints: string[] };
+  webui?: {
+    enabled: boolean;
+    password_set: boolean;
+    endpoints: string[];
+    error: string | null;
+  };
 };
 type Log = { time: number; message: string };
 
 const PAIR_WINDOW_SECONDS = 300;
 const SVG_NS = 'http://www.w3.org/2000/svg';
 const get = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
+const hasKsuBridge =
+  typeof (window as unknown as { ksu?: { exec?: unknown } }).ksu?.exec === 'function';
+
+class LoginRequired extends Error {}
 
 const stateNames: Record<string, MessageKey> = {
   running: 'state_running',
@@ -88,8 +101,10 @@ let logsAutoLoaded = false;
 let draftUsb: Config['usb'] = 'off';
 let draftBackend: Config['backend'] = 'tcp';
 let draftPortMode: Config['port_mode'] = 'random';
+let draftWebuiPortMode: Config['webui_port_mode'] = 'random';
 let selectedInterfaces = new Set<string>();
 let interfacesTouched = false;
+let loginVisible = false;
 
 let hostSignature = '';
 let interfacesSignature = '';
@@ -204,6 +219,7 @@ function payload(value: unknown): string {
 }
 
 async function rpc<T>(request: object): Promise<T> {
+  if (!hasKsuBridge) return httpRpc<T>(request);
   // Only a fixed binary and a base64url alphabet enter the shell command.
   const encoded = payload(request);
   if (!/^[A-Za-z0-9_-]+$/.test(encoded)) throw new UiError('encoding_failed');
@@ -223,6 +239,86 @@ async function rpc<T>(request: object): Promise<T> {
   return reply.data as T;
 }
 
+async function httpRpc<T>(request: object): Promise<T> {
+  let response: Response;
+  try {
+    response = await fetch('/api/control', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(request),
+      credentials: 'same-origin',
+    });
+  } catch {
+    throw new UiError('no_service');
+  }
+  if (response.status === 401) {
+    showLogin();
+    throw new LoginRequired();
+  }
+  let reply: { ok: boolean; data?: T; error?: string };
+  try {
+    reply = (await response.json()) as typeof reply;
+  } catch {
+    throw new UiError('invalid_reply');
+  }
+  if (!reply || typeof reply.ok !== 'boolean') throw new UiError('invalid_reply');
+  if (!reply.ok) throw new Error(reply.error || t('failed'));
+  return reply.data as T;
+}
+
+function showLogin(messageKey?: MessageKey) {
+  loginVisible = true;
+  get('login-overlay').hidden = false;
+  const error = get('login-error');
+  if (messageKey) {
+    error.textContent = t(messageKey);
+    error.hidden = false;
+  } else {
+    error.hidden = true;
+  }
+  get<HTMLInputElement>('login-password').focus();
+}
+
+function hideLogin() {
+  loginVisible = false;
+  get('login-overlay').hidden = true;
+  get('login-error').hidden = true;
+  get<HTMLInputElement>('login-password').value = '';
+}
+
+async function submitLogin() {
+  const input = get<HTMLInputElement>('login-password');
+  const password = input.value;
+  if (!password) return;
+  const button = get<HTMLButtonElement>('login-submit');
+  button.disabled = true;
+  try {
+    const response = await fetch('/api/login', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ password }),
+      credentials: 'same-origin',
+    });
+    input.value = '';
+    if (response.ok) {
+      hideLogin();
+      unavailable = false;
+      clearError();
+      refresh();
+    } else if (response.status === 429) {
+      showLogin('login_rate_limited');
+    } else if (response.status === 400 || response.status === 401) {
+      showLogin('login_failed');
+    } else {
+      showLogin('no_service');
+    }
+  } catch {
+    showLogin('no_service');
+  } finally {
+    button.disabled = false;
+  }
+}
+
 function sortedUnique(list: Iterable<string>): string[] {
   return [...new Set(list)].sort();
 }
@@ -231,11 +327,19 @@ function equalArrays(a: readonly string[], b: readonly string[]): boolean {
   return a.length === b.length && a.every((item, index) => item === b[index]);
 }
 
-function parsePort(): number | null {
-  const raw = get<HTMLInputElement>('fixed-port').value.trim();
+function parsePortValue(id: string): number | null {
+  const raw = get<HTMLInputElement>(id).value.trim();
   if (!/^\d+$/.test(raw)) return null;
   const value = Number(raw);
   return Number.isInteger(value) && value >= 1024 && value <= 65535 ? value : null;
+}
+
+function parsePort(): number | null {
+  return parsePortValue('fixed-port');
+}
+
+function parseWebuiPort(): number | null {
+  return parsePortValue('webui-fixed-port');
 }
 
 function parsePeerContext(): { value: string | null; valid: boolean } {
@@ -271,6 +375,16 @@ function isDirty(): boolean {
   if (parsePeerContext().value !== (saved.unix_peer_context ?? null)) return true;
   if (get<HTMLInputElement>('allow-adb-root').checked !== saved.allow_adb_root) return true;
   if (get<HTMLInputElement>('private-pts').checked !== saved.private_pts) return true;
+  if (get<HTMLInputElement>('webui-enabled').checked !== (saved.webui_enabled ?? false)) return true;
+  if (draftWebuiPortMode !== (saved.webui_port_mode ?? 'random')) return true;
+  if (
+    get<HTMLInputElement>('webui-enabled').checked &&
+    draftWebuiPortMode === 'fixed' &&
+    parseWebuiPort() !== (saved.webui_fixed_port ?? 8080)
+  ) {
+    return true;
+  }
+  if (get<HTMLInputElement>('webui-password').value.length > 0) return true;
   return false;
 }
 
@@ -284,10 +398,17 @@ function updateFormState() {
   const contextInvalid = draftBackend === 'unix' && !parsePeerContext().valid;
   contextInput.classList.toggle('invalid', contextInvalid);
 
+  const webuiPortInput = get<HTMLInputElement>('webui-fixed-port');
+  const webuiPortInvalid =
+    get<HTMLInputElement>('webui-enabled').checked &&
+    draftWebuiPortMode === 'fixed' &&
+    parseWebuiPort() === null;
+  webuiPortInput.classList.toggle('invalid', webuiPortInvalid);
+
   get('unsaved-pill').hidden = !dirty;
   get('discard').hidden = !dirty;
   get<HTMLButtonElement>('save').disabled =
-    busy || unavailable || !dirty || portInvalid || contextInvalid;
+    busy || unavailable || !dirty || portInvalid || contextInvalid || webuiPortInvalid;
 }
 
 function syncSegmented() {
@@ -300,10 +421,16 @@ function syncSegmented() {
   document.querySelectorAll<HTMLButtonElement>('#port-mode-group button').forEach((btn) => {
     btn.setAttribute('aria-pressed', String(btn.dataset.portMode === draftPortMode));
   });
+  document.querySelectorAll<HTMLButtonElement>('#webui-port-mode-group button').forEach((btn) => {
+    btn.setAttribute('aria-pressed', String(btn.dataset.webuiPortMode === draftWebuiPortMode));
+  });
   const tcp = draftBackend === 'tcp';
   get('tcp-settings').hidden = !tcp;
   get('fixed-field').hidden = !tcp || draftPortMode !== 'fixed';
   get('unix-settings').hidden = draftBackend !== 'unix';
+  const webuiEnabled = get<HTMLInputElement>('webui-enabled').checked;
+  get('webui-settings').hidden = !webuiEnabled;
+  get('webui-fixed-field').hidden = !webuiEnabled || draftWebuiPortMode !== 'fixed';
   updateFormState();
 }
 
@@ -321,6 +448,10 @@ function populate(config: Config) {
   get<HTMLInputElement>('unix-peer-context').value = config.unix_peer_context ?? '';
   get<HTMLInputElement>('private-pts').checked = config.private_pts;
   get<HTMLInputElement>('allow-adb-root').checked = config.allow_adb_root;
+  get<HTMLInputElement>('webui-enabled').checked = config.webui_enabled ?? false;
+  draftWebuiPortMode = config.webui_port_mode ?? 'random';
+  get<HTMLInputElement>('webui-fixed-port').value = String(config.webui_fixed_port ?? 8080);
+  get<HTMLInputElement>('webui-password').value = '';
   syncSegmented();
 }
 
@@ -367,7 +498,7 @@ function renderCommands(id: string, addresses: string[], verb: string) {
     row.className = 'command';
     const code = document.createElement('code');
     const command =
-      address.startsWith('vsock:') || address.startsWith('unix:')
+      address.startsWith('vsock:') || address.startsWith('unix:') || verb === ''
         ? address
         : `adb ${verb} ${address}`;
     code.textContent = command;
@@ -684,6 +815,15 @@ function render(status: Status) {
   get('hosts-card').hidden = direct;
 
   renderCommands('endpoints', status.endpoints, 'connect');
+  renderCommands('webui-endpoints', status.webui?.endpoints ?? [], '');
+  const webuiError = get('webui-error');
+  if (status.webui?.error) {
+    webuiError.textContent = translateBackend(status.webui.error, locale);
+    webuiError.hidden = false;
+  } else {
+    webuiError.textContent = '';
+    webuiError.hidden = true;
+  }
   get('pair-panel').hidden = !status.pairing;
   if (status.pairing) {
     renderPairDigits(status.pairing.code);
@@ -772,6 +912,7 @@ async function action(
   request: { op: string; [key: string]: unknown },
   successToast: MessageKey = 'updated',
   resetDraft = false,
+  webuiPassword?: string,
 ) {
   if (busy) return;
   busy = true;
@@ -779,6 +920,9 @@ async function action(
   get<HTMLInputElement>('enabled').disabled = true;
   get<HTMLButtonElement>('pair-toggle').disabled = true;
   try {
+    if (webuiPassword) {
+      await rpc<Status>({ op: 'set_webui_password', password: webuiPassword });
+    }
     const status = await rpc<Status>(request);
     unavailable = false;
     clearError();
@@ -789,6 +933,7 @@ async function action(
     showToast(successToast);
     if (logs !== undefined) void fetchLogs(true);
   } catch (error) {
+    if (error instanceof LoginRequired) return;
     if (current) get<HTMLInputElement>('enabled').checked = current.config.enabled;
     failure(error);
   } finally {
@@ -915,6 +1060,16 @@ get('unix-require-ancestor-pidns').addEventListener('change', updateFormState);
 get('unix-peer-context').addEventListener('input', updateFormState);
 get('allow-adb-root').addEventListener('change', updateFormState);
 get('private-pts').addEventListener('change', updateFormState);
+get('webui-enabled').addEventListener('change', syncSegmented);
+get('webui-fixed-port').addEventListener('input', updateFormState);
+get('webui-password').addEventListener('input', updateFormState);
+
+document.querySelectorAll<HTMLButtonElement>('#webui-port-mode-group button').forEach((btn) => {
+  btn.addEventListener('click', () => {
+    draftWebuiPortMode = btn.dataset.webuiPortMode === 'fixed' ? 'fixed' : 'random';
+    syncSegmented();
+  });
+});
 
 get('interfaces-reset').addEventListener('click', () => {
   interfacesTouched = true;
@@ -961,6 +1116,25 @@ get('settings').addEventListener('submit', (event) => {
       return;
     }
   }
+  const webuiEnabled = get<HTMLInputElement>('webui-enabled').checked;
+  let webuiPort = current.config.webui_fixed_port ?? 8080;
+  if (webuiEnabled && draftWebuiPortMode === 'fixed') {
+    const parsed = parseWebuiPort();
+    if (parsed === null) {
+      showError('invalid_port');
+      return;
+    }
+    webuiPort = parsed;
+  }
+  const webuiPassword = get<HTMLInputElement>('webui-password').value;
+  if (webuiEnabled && !current.webui?.password_set && !webuiPassword) {
+    showError('webui_password_required');
+    return;
+  }
+  if (webuiPassword && webuiPassword.length < 8) {
+    showError('webui_password_short');
+    return;
+  }
   const config: Config = {
     enabled: current.config.enabled,
     backend: draftBackend,
@@ -973,8 +1147,11 @@ get('settings').addEventListener('submit', (event) => {
     unix_peer_context: peerContext.valid ? peerContext.value : current.config.unix_peer_context,
     private_pts: get<HTMLInputElement>('private-pts').checked,
     allow_adb_root: get<HTMLInputElement>('allow-adb-root').checked,
+    webui_enabled: webuiEnabled,
+    webui_port_mode: draftWebuiPortMode,
+    webui_fixed_port: webuiPort,
   };
-  void action({ op: 'configure', config }, 'saved', true);
+  void action({ op: 'configure', config }, 'saved', true, webuiPassword || undefined);
 });
 
 get('refresh-logs').addEventListener('click', () => {
@@ -1000,6 +1177,7 @@ async function refresh() {
       void fetchLogs(true);
     }
   } catch (error) {
+    if (error instanceof LoginRequired) return;
     unavailable = true;
     if (current) render(current);
     else {
@@ -1017,8 +1195,30 @@ async function refresh() {
   }
 }
 
-localize();
-void refresh();
-window.setInterval(() => {
+get('login-form').addEventListener('submit', (event) => {
+  event.preventDefault();
+  void submitLogin();
+});
+
+async function bootstrap() {
+  localize();
+  if (!hasKsuBridge) {
+    let authenticated = false;
+    try {
+      const response = await fetch('/api/session', { credentials: 'same-origin' });
+      authenticated = response.ok;
+    } catch {
+      authenticated = false;
+    }
+    if (!authenticated) {
+      showLogin();
+      return;
+    }
+  }
   void refresh();
+}
+
+void bootstrap();
+window.setInterval(() => {
+  if (!loginVisible) void refresh();
 }, 1000);

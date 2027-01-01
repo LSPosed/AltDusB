@@ -268,6 +268,43 @@ pub fn listeners(
     Ok((endpoints, result))
 }
 
+/// Management HTTP listeners: bind each selected interface address and
+/// loopback. Unlike ADB transports no ingress filter or SO_BINDTODEVICE is
+/// applied, so a phone browser and `adb forward` can reach the authenticated
+/// WebUI through loopback while the socket stays bound to specific addresses.
+pub fn webui_listeners(
+    addresses: &[Endpoint],
+    port: u16,
+) -> Result<(Vec<Endpoint>, Vec<TcpListener>)> {
+    let mut result = vec![];
+    let mut endpoints = vec![];
+    let mut chosen = port;
+    let mut all = addresses.to_vec();
+    all.push(Endpoint {
+        interface: "lo".into(),
+        index: 1,
+        address: Ipv4Addr::LOCALHOST,
+        port: 0,
+    });
+    all.sort();
+    all.dedup();
+    for mut ep in all {
+        ep.port = chosen;
+        let addr = ep.socket_addr();
+        let socket = Socket::new(Domain::IPV4, Type::STREAM, Some(Protocol::TCP))?;
+        socket.set_reuse_address(true)?;
+        socket.bind(&SockAddr::from(addr))?;
+        socket.listen(16)?;
+        socket.set_nonblocking(true)?;
+        let listener: TcpListener = socket.into();
+        chosen = listener.local_addr()?.port();
+        ep.port = chosen;
+        endpoints.push(ep);
+        result.push(listener);
+    }
+    Ok((endpoints, result))
+}
+
 pub fn unix_address(spec: &str) -> Result<(libc::sockaddr_un, libc::socklen_t)> {
     let mut addr: libc::sockaddr_un = unsafe { std::mem::zeroed() };
     addr.sun_family = libc::AF_UNIX as _;

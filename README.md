@@ -60,8 +60,13 @@ All options are configured from the module WebUI:
 | **Peer SELinux context** *(Unix)* | *(empty)* | Optional. When set, verifies the peer's exact SELinux context via `SO_PEERSEC`. |
 | **Allow adb root** | `Off` | Permits `adb root` / `adb unroot` to switch permissions for *new* services across connections without dropping TLS sessions or changing running services. Toggling this setting disconnects existing sessions; a service restart resets to `shell`. |
 | **Private PTY** | `Off` | Allocates new terminal PTYs in a separate `devpts` instance while keeping the shell in its original mount namespace. Programs that reopen their terminal should use existing FDs or `/dev/tty` rather than the path returned by `tty`. |
+| **WebUI over HTTP** | `Off` | Serves the module WebUI on a password-protected HTTP port bound to the selected IPv4 interfaces and loopback (`127.0.0.1`). Port can be random or fixed (`1024–65535`). HTTP sends the password in clear text; use only on trusted networks. |
 | **Paired computers** *(TCP and USB)* | — | Revoking a host immediately disconnects it; it must pair again to reconnect. |
 | **Language** | `System` | Follows system locale (`English` / `简体中文`) or stores a manual override on the device. |
+
+### WebUI over HTTP
+
+Set a password (at least 8 characters) in the module WebUI, enable **WebUI over HTTP**, and save. The status panel then shows the available URLs. The page is also reachable from the phone browser or `adb forward` through loopback (`127.0.0.1:<port>`). Login sessions use an HttpOnly cookie; changing the password disconnects existing browser sessions.
 
 ### Permissions, Shell Environment & Upgrades
 

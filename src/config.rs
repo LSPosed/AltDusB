@@ -72,10 +72,20 @@ pub struct Config {
     #[serde(default)]
     pub private_pts: bool,
     pub allow_adb_root: bool,
+    #[serde(default)]
+    pub webui_enabled: bool,
+    #[serde(default)]
+    pub webui_port_mode: PortMode,
+    #[serde(default = "default_webui_fixed_port")]
+    pub webui_fixed_port: u16,
 }
 
 fn default_mdns_enabled() -> bool {
     true
+}
+
+fn default_webui_fixed_port() -> u16 {
+    8080
 }
 
 impl Default for Config {
@@ -92,6 +102,9 @@ impl Default for Config {
             unix_peer_context: None,
             private_pts: false,
             allow_adb_root: false,
+            webui_enabled: false,
+            webui_port_mode: PortMode::Random,
+            webui_fixed_port: default_webui_fixed_port(),
         }
     }
 }
@@ -147,6 +160,12 @@ impl Config {
                 "invalid SELinux peer context"
             );
         }
+        if self.webui_port_mode == PortMode::Fixed {
+            ensure!(
+                self.webui_fixed_port >= 1024,
+                "WebUI fixed port must be 1024–65535"
+            );
+        }
         Ok(())
     }
 
@@ -156,6 +175,13 @@ impl Config {
             Backend::Tcp => self.fixed_port,
             Backend::Vsock => 5555,
             Backend::Unix => 0,
+        }
+    }
+
+    pub fn webui_port(&self) -> u16 {
+        match self.webui_port_mode {
+            PortMode::Random => 0,
+            PortMode::Fixed => self.webui_fixed_port,
         }
     }
 }
@@ -174,11 +200,19 @@ pub struct Host {
 #[serde(tag = "op", rename_all = "snake_case", deny_unknown_fields)]
 pub enum Control {
     Status,
-    Configure { config: Config },
+    Configure {
+        config: Config,
+    },
+    #[serde(rename = "set_webui_password")]
+    SetWebuiPassword {
+        password: String,
+    },
     Toggle,
     PairStart,
     PairStop,
-    Revoke { fingerprint: String },
+    Revoke {
+        fingerprint: String,
+    },
     Logs,
     Stop,
 }
@@ -196,6 +230,10 @@ mod tests {
         assert!(c.unix_peer_context.is_none());
         assert!(!c.private_pts);
         assert!(!c.allow_adb_root);
+        assert!(!c.webui_enabled);
+        assert_eq!(c.webui_port_mode, PortMode::Random);
+        assert_eq!(c.webui_fixed_port, 8080);
+        assert_eq!(c.webui_port(), 0);
         assert!(serde_json::from_str::<Config>(r#"{"enabled":true}"#).is_err());
     }
     #[test]
@@ -243,6 +281,33 @@ mod tests {
         assert!(!updated.endpoints_changed(&previous));
         let saved = serde_json::to_string(&updated).unwrap();
         assert_eq!(serde_json::from_str::<Config>(&saved).unwrap(), updated);
+    }
+
+    #[test]
+    fn webui_config_does_not_restart_adb_endpoints() {
+        let previous = Config::default();
+        let updated = Config {
+            webui_enabled: true,
+            webui_port_mode: PortMode::Fixed,
+            webui_fixed_port: 8080,
+            ..previous.clone()
+        };
+        assert!(!updated.endpoints_changed(&previous));
+        assert_eq!(updated.webui_port(), 8080);
+        assert!(updated.validate().is_ok());
+        let mut invalid = updated.clone();
+        invalid.webui_fixed_port = 80;
+        assert!(invalid.validate().is_err());
+        let legacy: Config = serde_json::from_value(serde_json::json!({
+            "enabled": true,
+            "port_mode": "random",
+            "fixed_port": 5555,
+            "allow_adb_root": false
+        }))
+        .unwrap();
+        assert!(!legacy.webui_enabled);
+        assert_eq!(legacy.webui_port_mode, PortMode::Random);
+        assert_eq!(legacy.webui_fixed_port, 8080);
     }
 
     #[test]

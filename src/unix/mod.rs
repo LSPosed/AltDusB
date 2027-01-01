@@ -10,6 +10,7 @@ pub mod socket;
 pub mod store;
 pub mod transport;
 pub mod usb;
+pub mod webui;
 pub mod worker;
 
 use anyhow::Result;
