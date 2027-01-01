@@ -1124,49 +1124,6 @@ label.setting-row {
   color: var(--danger);
 }
 
-.login-overlay {
-  position: fixed;
-  inset: 0;
-  z-index: 50;
-  display: grid;
-  place-items: center;
-  padding: 20px;
-  background: rgba(5, 8, 10, 0.82);
-  backdrop-filter: blur(6px);
-}
-
-.login-card {
-  width: min(100%, 360px);
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-  padding: 22px;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-card);
-  background: var(--surface);
-  box-shadow: var(--shadow-toast);
-}
-
-.login-card h2 {
-  margin: 0;
-  font-size: 20px;
-}
-
-.login-card label {
-  font-weight: 600;
-  color: var(--text-secondary);
-}
-
-.login-card .context-input {
-  width: 100%;
-}
-
-.login-error {
-  margin: 0;
-  color: var(--danger);
-  font-size: 13px;
-}
-
 /* Utilities */
 [hidden] {
   display: none !important;

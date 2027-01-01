@@ -72,7 +72,7 @@ TCP、vsock 与 Unix 共用原生调试检查：USB / 无线调试开启，或�
 
 `webui_enabled` 默认为关闭。启用后，root 管理进程在自己的线程中提供 `webroot/` 静态页面，并把认证后的控制请求经 `control.sock` 转交给管理逻辑；不新增对网络数据的 ADB/TLS 解析。监听绑定到与 TCP 后端相同的 IPv4 网卡集合（默认自动 Wi-Fi）以及 `127.0.0.1`，因此手机浏览器和 `adb forward` 也可访问；不应用 ADB 传输的 `SO_BINDTODEVICE` 与入口过滤，避免本机回环和路由流量被丢弃。
 
-密码以 PBKDF2-HMAC-SHA256 加盐哈希存放在仅 root 可读的 `webui.password`，不进入 `config.json` 或状态接口。登录成功后发放保存在内存中的随机会话令牌（HttpOnly、SameSite=Strict Cookie，也接受 Bearer 头），会话有效期 12 小时；同一来源地址连续 5 次失败后封锁 30 秒。HTTP 页面没有 TLS，局域网明文传输密码，只应在可信网络使用。修改 WebUI 配置不重建 ADB/vsock/Unix 传输监听，也不中断已有 ADB 会话。
+未登录访问 `/` 或 `/index.html` 会以 `303` 跳转到独立登录页 `/login`，控制面板与 `/assets/*` 脚本资源仅在携带有效会话时返回；登录成功后跳回控制面板。密码以 PBKDF2-HMAC-SHA256 加盐哈希存放在仅 root 可读的 `webui.password`，不进入 `config.json` 或状态接口。登录成功后发放保存在内存中的随机会话令牌（HttpOnly、SameSite=Strict Cookie，也接受 Bearer 头），会话有效期 12 小时；同一来源地址连续 5 次失败后封锁 30 秒。HTTP 页面没有 TLS，局域网明文传输密码，只应在可信网络使用。修改 WebUI 配置不重建 ADB/vsock/Unix 传输监听，也不中断已有 ADB 会话。
 
 ## 网络与生命周期
 

@@ -104,7 +104,6 @@ let draftPortMode: Config['port_mode'] = 'random';
 let draftWebuiPortMode: Config['webui_port_mode'] = 'random';
 let selectedInterfaces = new Set<string>();
 let interfacesTouched = false;
-let loginVisible = false;
 
 let hostSignature = '';
 let interfacesSignature = '';
@@ -252,7 +251,7 @@ async function httpRpc<T>(request: object): Promise<T> {
     throw new UiError('no_service');
   }
   if (response.status === 401) {
-    showLogin();
+    window.location.replace('/login');
     throw new LoginRequired();
   }
   let reply: { ok: boolean; data?: T; error?: string };
@@ -264,59 +263,6 @@ async function httpRpc<T>(request: object): Promise<T> {
   if (!reply || typeof reply.ok !== 'boolean') throw new UiError('invalid_reply');
   if (!reply.ok) throw new Error(reply.error || t('failed'));
   return reply.data as T;
-}
-
-function showLogin(messageKey?: MessageKey) {
-  loginVisible = true;
-  get('login-overlay').hidden = false;
-  const error = get('login-error');
-  if (messageKey) {
-    error.textContent = t(messageKey);
-    error.hidden = false;
-  } else {
-    error.hidden = true;
-  }
-  get<HTMLInputElement>('login-password').focus();
-}
-
-function hideLogin() {
-  loginVisible = false;
-  get('login-overlay').hidden = true;
-  get('login-error').hidden = true;
-  get<HTMLInputElement>('login-password').value = '';
-}
-
-async function submitLogin() {
-  const input = get<HTMLInputElement>('login-password');
-  const password = input.value;
-  if (!password) return;
-  const button = get<HTMLButtonElement>('login-submit');
-  button.disabled = true;
-  try {
-    const response = await fetch('/api/login', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ password }),
-      credentials: 'same-origin',
-    });
-    input.value = '';
-    if (response.ok) {
-      hideLogin();
-      unavailable = false;
-      clearError();
-      refresh();
-    } else if (response.status === 429) {
-      showLogin('login_rate_limited');
-    } else if (response.status === 400 || response.status === 401) {
-      showLogin('login_failed');
-    } else {
-      showLogin('no_service');
-    }
-  } catch {
-    showLogin('no_service');
-  } finally {
-    button.disabled = false;
-  }
 }
 
 function sortedUnique(list: Iterable<string>): string[] {
@@ -1195,30 +1141,12 @@ async function refresh() {
   }
 }
 
-get('login-form').addEventListener('submit', (event) => {
-  event.preventDefault();
-  void submitLogin();
-});
-
-async function bootstrap() {
+function bootstrap() {
   localize();
-  if (!hasKsuBridge) {
-    let authenticated = false;
-    try {
-      const response = await fetch('/api/session', { credentials: 'same-origin' });
-      authenticated = response.ok;
-    } catch {
-      authenticated = false;
-    }
-    if (!authenticated) {
-      showLogin();
-      return;
-    }
-  }
   void refresh();
 }
 
-void bootstrap();
+bootstrap();
 window.setInterval(() => {
-  if (!loginVisible) void refresh();
+  void refresh();
 }, 1000);

@@ -82,6 +82,8 @@ The HTTP endpoint is disabled by default and uses password authentication separa
 
 The server binds the selected IPv4 interfaces (Auto Wi-Fi by default) and `127.0.0.1`; it does not apply the ADB transport's device binding or ingress filter, and the phone browser or `adb forward` therefore works. Login creates a 12-hour in-memory session with an HttpOnly, `SameSite=Strict` cookie (a `Bearer` token is also accepted by the API). Five failed attempts from one source address lock that address out for 30 seconds. Changing the password or WebUI settings restarts the HTTP endpoint and invalidates existing browser sessions, without restarting ADB/vsock/Unix transports or disconnecting ADB sessions.
 
+Opening `/` before signing in redirects to a separate password page at `/login`; the control panel and its assets are only served to authenticated sessions, and the control page has no embedded login overlay. After a successful login the browser returns to `/`. If a session expires, the page redirects back to `/login`.
+
 The password hash is stored with PBKDF2-HMAC-SHA256 in the root-only `/data/adb/altdusb/webui.password`. The HTTP page has no TLS: the password is sent in clear text over the network, so use it only on trusted networks.
 
 ### Permissions, Shell Environment & Upgrades

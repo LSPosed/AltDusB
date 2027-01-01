@@ -82,6 +82,8 @@ HTTP 端点默认关闭，使用独立于 ADB 配对密钥的密码认证。
 
 服务会绑定所选的 IPv4 接口（默认自动 Wi-Fi）以及 `127.0.0.1`。WebUI 端口不应用 ADB 传输的网卡绑定和入口过滤，因此手机浏览器和 `adb forward` 均可访问。登录成功后会创建一个有效期 12 小时的内存会话，使用 HttpOnly、`SameSite=Strict` Cookie（API 也接受 `Bearer` 令牌）。同一来源地址连续 5 次密码错误后会被封锁 30 秒。修改密码或 WebUI 设置会重启 HTTP 端点并使浏览器会话失效，但不会重建 ADB/vsock/Unix 传输监听，也不会中断已有 ADB 会话。
 
+未登录时访问 `/` 会跳转到独立的密码登录页 `/login`；控制面板及其资源只对已认证会话提供，控制页内不再包含登录遮罩。登录成功后浏览器返回 `/`，会话失效时会跳回 `/login`。
+
 密码以 PBKDF2-HMAC-SHA256 加盐哈希保存在仅 root 可读的 `/data/adb/altdusb/webui.password`。HTTP 页面没有 TLS，密码会以明文经过网络传输，因此请仅在可信网络中使用。
 
 ### 权限、Shell 环境与升级

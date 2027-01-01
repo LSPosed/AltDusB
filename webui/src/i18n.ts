@@ -78,11 +78,6 @@ const english = {
   webui_warning: 'HTTP sends the password in clear text. Use only on trusted networks.',
   webui_password_required: 'Set a WebUI password before enabling HTTP access',
   webui_password_short: 'Password must be at least 8 characters',
-  login_title: 'Sign in to AltDusB',
-  login_hint: 'Enter the WebUI password configured in the module settings.',
-  login_action: 'Sign in',
-  login_failed: 'Incorrect password',
-  login_rate_limited: 'Too many attempts. Try again later.',
 } as const;
 
 export type MessageKey = keyof typeof english;
@@ -171,11 +166,6 @@ export const messages = {
     webui_warning: 'HTTP 会明文传输密码，请仅在可信网络中使用。',
     webui_password_required: '启用 HTTP 访问前请先设置 WebUI 密码',
     webui_password_short: '密码至少需要 8 个字符',
-    login_title: '登录 AltDusB',
-    login_hint: '请输入在模块设置中配置的 WebUI 密码。',
-    login_action: '登录',
-    login_failed: '密码错误',
-    login_rate_limited: '尝试次数过多，请稍后再试',
   } satisfies Record<MessageKey, string>,
 };
 

@@ -561,6 +561,17 @@ fn json_error(
     )
 }
 
+fn redirect(stream: &mut TcpStream, location: &str, head_only: bool) -> io::Result<()> {
+    write_response(
+        stream,
+        "303 See Other",
+        "text/plain; charset=utf-8",
+        &[("Location", location), ("Cache-Control", "no-store")],
+        b"",
+        head_only,
+    )
+}
+
 fn handle_connection(mut stream: TcpStream, peer: SocketAddr, state: &HttpState) -> Result<()> {
     let _ = stream.set_nodelay(true);
     stream.set_read_timeout(Some(Duration::from_secs(10)))?;
@@ -585,7 +596,22 @@ fn serve(
     let method = request.method.as_str();
     match (method, request.path.as_str()) {
         ("GET" | "HEAD", "/") | ("GET" | "HEAD", "/index.html") => {
-            serve_static(stream, &state.webroot, "index.html", head_only)?;
+            if state.authenticated(&request.headers) {
+                serve_static(stream, &state.webroot, "index.html", head_only)?;
+            } else {
+                redirect(stream, "/login", head_only)?;
+            }
+        }
+        ("GET" | "HEAD", "/login") | ("GET" | "HEAD", "/login.html") => {
+            if state.authenticated(&request.headers) {
+                redirect(stream, "/", head_only)?;
+            } else {
+                serve_static(stream, &state.webroot, "login.html", head_only)?;
+            }
+        }
+        ("GET" | "HEAD", "/login.js") | ("GET" | "HEAD", "/login.css") => {
+            let relative = request.path.trim_start_matches('/');
+            serve_static(stream, &state.webroot, relative, head_only)?;
         }
         ("GET" | "HEAD", "/api/session") => {
             if state.authenticated(&request.headers) {
@@ -658,13 +684,22 @@ fn serve(
             json_error(stream, "404 Not Found", "not found", head_only)?;
         }
         ("GET" | "HEAD", _) => {
-            let relative = request.path.trim_start_matches('/');
-            let relative = if relative.is_empty() {
-                "index.html"
+            if !state.authenticated(&request.headers) {
+                json_error(
+                    stream,
+                    "401 Unauthorized",
+                    "authentication required",
+                    head_only,
+                )?;
             } else {
-                relative
-            };
-            serve_static(stream, &state.webroot, relative, head_only)?;
+                let relative = request.path.trim_start_matches('/');
+                let relative = if relative.is_empty() {
+                    "index.html"
+                } else {
+                    relative
+                };
+                serve_static(stream, &state.webroot, relative, head_only)?;
+            }
         }
         _ => {
             json_error(
@@ -973,6 +1008,93 @@ mod tests {
         stream.read_to_string(&mut response).unwrap();
         assert!(response.contains("\"state\":\"running\""), "{response}");
         mock.join().unwrap();
+        server.stop();
+    }
+
+    fn raw_request(address: SocketAddr, text: &str) -> String {
+        let mut stream = TcpStream::connect(address).unwrap();
+        stream
+            .set_read_timeout(Some(Duration::from_secs(5)))
+            .unwrap();
+        stream.write_all(text.as_bytes()).unwrap();
+        let mut response = String::new();
+        stream.read_to_string(&mut response).unwrap();
+        response
+    }
+
+    #[test]
+    fn control_page_and_assets_require_login() {
+        let directory = tempfile::tempdir().unwrap();
+        let webroot = directory.path().join("webroot");
+        fs::create_dir_all(webroot.join("assets")).unwrap();
+        fs::write(webroot.join("index.html"), b"<title>control</title>").unwrap();
+        fs::write(webroot.join("login.html"), b"<title>login page</title>").unwrap();
+        fs::write(webroot.join("login.js"), b"console.log('login')").unwrap();
+        fs::write(webroot.join("login.css"), b"body{}").unwrap();
+        fs::write(webroot.join("assets/index-secret.js"), b"control-secret").unwrap();
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        listener.set_nonblocking(true).unwrap();
+        let address = listener.local_addr().unwrap();
+        let mut server = Server::start(
+            vec![listener],
+            directory.path().to_owned(),
+            webroot,
+            crypto::webui_password_hash("correct horse").unwrap(),
+        )
+        .unwrap();
+
+        let response = raw_request(address, "GET / HTTP/1.1\r\nHost: test\r\n\r\n");
+        assert!(response.starts_with("HTTP/1.1 303 See Other"), "{response}");
+        assert!(response.contains("Location: /login"), "{response}");
+        assert!(!response.contains("control"));
+        let response = raw_request(address, "GET /index.html HTTP/1.1\r\nHost: test\r\n\r\n");
+        assert!(response.starts_with("HTTP/1.1 303 See Other"), "{response}");
+        let response = raw_request(
+            address,
+            "GET /assets/index-secret.js HTTP/1.1\r\nHost: test\r\n\r\n",
+        );
+        assert!(
+            response.starts_with("HTTP/1.1 401 Unauthorized"),
+            "{response}"
+        );
+        assert!(!response.contains("control-secret"));
+        let response = raw_request(address, "GET /login HTTP/1.1\r\nHost: test\r\n\r\n");
+        assert!(response.starts_with("HTTP/1.1 200 OK"), "{response}");
+        assert!(response.contains("login page"));
+        let response = raw_request(address, "GET /login.js HTTP/1.1\r\nHost: test\r\n\r\n");
+        assert!(response.starts_with("HTTP/1.1 200 OK"), "{response}");
+        assert!(response.contains("console.log"));
+
+        let body = r#"{"password":"correct horse"}"#;
+        let request = format!(
+            "POST /api/login HTTP/1.1\r\nHost: test\r\nContent-Length: {}\r\n\r\n{}",
+            body.len(),
+            body
+        );
+        let response = raw_request(address, &request);
+        assert!(response.starts_with("HTTP/1.1 200 OK"), "{response}");
+        let token = response
+            .split("Set-Cookie: altdusb_session=")
+            .nth(1)
+            .and_then(|rest| rest.split(';').next())
+            .unwrap()
+            .to_owned();
+
+        let request =
+            format!("GET / HTTP/1.1\r\nHost: test\r\nCookie: altdusb_session={token}\r\n\r\n");
+        let response = raw_request(address, &request);
+        assert!(response.starts_with("HTTP/1.1 200 OK"), "{response}");
+        assert!(response.contains("control"));
+        let request = format!(
+            "GET /assets/index-secret.js HTTP/1.1\r\nHost: test\r\nCookie: altdusb_session={token}\r\n\r\n"
+        );
+        let response = raw_request(address, &request);
+        assert!(response.starts_with("HTTP/1.1 200 OK"), "{response}");
+        assert!(response.contains("control-secret"));
+        let request =
+            format!("GET /login HTTP/1.1\r\nHost: test\r\nCookie: altdusb_session={token}\r\n\r\n");
+        let response = raw_request(address, &request);
+        assert!(response.starts_with("HTTP/1.1 303 See Other"), "{response}");
         server.stop();
     }
 }
