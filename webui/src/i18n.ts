@@ -70,6 +70,14 @@ const english = {
   revoke_confirm: 'Confirm',
   invalid_port: 'Port must be 1024–65535',
   invalid_peer_context: 'Invalid SELinux peer context',
+  webui_http: 'WebUI over HTTP',
+  webui_port: 'WebUI port',
+  webui_fixed_port: 'WebUI port number',
+  webui_password: 'Password',
+  webui_password_hint: 'Leave empty to keep the current password. Minimum 8 characters.',
+  webui_warning: 'HTTP sends the password in clear text. Use only on trusted networks.',
+  webui_password_required: 'Set a WebUI password before enabling HTTP access',
+  webui_password_short: 'Password must be at least 8 characters',
 } as const;
 
 export type MessageKey = keyof typeof english;
@@ -150,6 +158,14 @@ export const messages = {
     revoke_confirm: '确认撤销',
     invalid_port: '端口范围需为 1024–65535',
     invalid_peer_context: 'SELinux 对端上下文格式无效',
+    webui_http: 'WebUI 端口访问',
+    webui_port: 'WebUI 端口',
+    webui_fixed_port: 'WebUI 端口号',
+    webui_password: '密码',
+    webui_password_hint: '留空则不修改密码，至少 8 个字符。',
+    webui_warning: 'HTTP 会明文传输密码，请仅在可信网络中使用。',
+    webui_password_required: '启用 HTTP 访问前请先设置 WebUI 密码',
+    webui_password_short: '密码至少需要 8 个字符',
   } satisfies Record<MessageKey, string>,
 };
 
@@ -237,6 +253,12 @@ export const backendMessages: Record<string, string> = {
   'adb root is disabled in AltDusB': 'AltDusB 已禁用 adb root',
   'network worker unavailable': '网络进程不可用',
   'connection limit reached': '已达到连接数量上限',
+  'Set a WebUI password before enabling HTTP access': '启用 HTTP 访问前请先设置 WebUI 密码',
+  'WebUI password updated': 'WebUI 密码已更新',
+  'Cannot bind WebUI port; check port availability and interface permissions':
+    '无法绑定 WebUI 端口，请检查端口占用和接口权限',
+  'Cannot start WebUI server': '无法启动 WebUI 服务',
+  'WebUI password must be 8–128 characters': 'WebUI 密码长度需为 8–128 个字符',
 };
 
 export function translateBackend(message: string, locale: Locale, depth = 0): string {

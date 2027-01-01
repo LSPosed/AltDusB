@@ -3,6 +3,7 @@ use super::{
     ksu, mdns, network,
     socket::{self, Endpoint},
     store::Store,
+    webui,
 };
 use crate::config::{self, Backend, Control};
 use anyhow::{Result, bail, ensure};
@@ -99,6 +100,7 @@ struct Daemon {
     quit: bool,
     retry_at: Instant,
     failures: u32,
+    webui: webui::Manager,
 }
 
 impl Daemon {
@@ -143,6 +145,12 @@ impl Daemon {
             "interfaces": interfaces,
             "pairing": pairing,
             "pairing_required": self.store.config.backend == Backend::Tcp,
+            "webui": {
+                "enabled": self.store.config.webui_enabled,
+                "password_set": self.store.webui_password.is_some(),
+                "endpoints": self.webui.endpoints(),
+                "error": self.webui.error(),
+            },
         })
     }
 
@@ -335,6 +343,10 @@ impl Daemon {
             }
             Control::Configure { config } => {
                 let previous = self.store.config.clone();
+                ensure!(
+                    !config.webui_enabled || self.store.webui_password.is_some(),
+                    "Set a WebUI password before enabling HTTP access"
+                );
                 self.store.configure(config)?;
                 if self.store.config.endpoints_changed(&previous) {
                     self.failures = 0;
@@ -353,6 +365,11 @@ impl Daemon {
                 if previous != self.store.config {
                     self.log("Configuration saved");
                 }
+            }
+            Control::SetWebuiPassword { password } => {
+                let password = zeroize::Zeroizing::new(password);
+                self.store.set_webui_password(password.as_str())?;
+                self.log("WebUI password updated");
             }
 
             Control::Revoke { fingerprint } => {
@@ -642,6 +659,7 @@ pub fn run(path: &Path, test: bool) -> Result<()> {
         quit: false,
         retry_at: Instant::now(),
         failures: 0,
+        webui: webui::Manager::default(),
     };
     let mut usb = super::usb::Manager::default();
     let mut property_check = Instant::now() - Duration::from_secs(1);
@@ -728,6 +746,18 @@ pub fn run(path: &Path, test: bool) -> Result<()> {
             }
             s.child.try_wait().ok().flatten().is_none()
         });
+        let webui_active = d.store.config.enabled && d.store.config.webui_enabled;
+        let webui_config = d.store.config.clone();
+        let webui_password = d.store.webui_password.clone();
+        let webui_state_dir = d.store.path.clone();
+        let test = d.test;
+        d.webui.update(
+            webui_active,
+            &webui_config,
+            webui_password.as_deref(),
+            &webui_state_dir,
+            test,
+        );
         if properties_changed.swap(false, Ordering::AcqRel)
             || property_check.elapsed() >= Duration::from_millis(250)
         {

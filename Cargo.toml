@@ -1,6 +1,6 @@
 [package]
 name = "altdusb"
-version = "0.4.1"
+version = "0.4.2"
 authors = ["Nullptr", "yujincheng08"]
 repository = "https://github.com/LSPosed/AltDusB"
 edition = "2024"

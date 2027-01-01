@@ -5,6 +5,7 @@
 #include <openssl/aead.h>
 #include <openssl/bio.h>
 #include <openssl/bn.h>
+#include <openssl/crypto.h>
 #include <openssl/curve25519.h>
 #include <openssl/evp.h>
 #include <openssl/hkdf.h>
@@ -31,6 +32,18 @@ typedef struct {
 
 int altdb_random(uint8_t *out, size_t len) {
     return RAND_bytes(out, len);
+}
+int altdb_pbkdf2_sha256(const uint8_t *pas, size_t pas_len, const uint8_t *salt, size_t salt_len,
+                        uint32_t iterations, uint8_t out[32]) {
+    if (iterations == 0 || iterations > 1000000)
+        return 0;
+    return PKCS5_PBKDF2_HMAC((const char *)pas, pas_len, salt, salt_len, (unsigned)iterations,
+                             EVP_sha256(), 32, out);
+}
+int altdb_ct_equal(const uint8_t *a, const uint8_t *b, size_t len) {
+    if (len > INT_MAX)
+        return 0;
+    return CRYPTO_memcmp(a, b, len) == 0;
 }
 void altdb_free(void *p) {
     OPENSSL_free(p);

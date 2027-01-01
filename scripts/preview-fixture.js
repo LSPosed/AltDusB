@@ -16,8 +16,17 @@ const fixture = {
         unix_peer_context: null,
         private_pts: false,
         allow_adb_root: false,
+        webui_enabled: false,
+        webui_port_mode: 'random',
+        webui_fixed_port: 8080,
     },
     endpoints: ['192.168.31.24:37219'],
+    webui: {
+        enabled: false,
+        password_set: false,
+        endpoints: [],
+        error: null,
+    },
     interfaces: [
         { name: 'wlan0', addresses: ['192.168.31.24'], wifi: true, lan: true },
         { name: 'eth0', addresses: ['192.168.31.40'], wifi: false, lan: true },
@@ -78,6 +87,21 @@ window.ksu = {
         if (request.op === 'pair_stop') fixture.pairing = null;
         if (request.op === 'configure') {
             fixture.config = request.config;
+            fixture.webui.enabled = request.config.webui_enabled;
+            fixture.webui.endpoints = request.config.webui_enabled
+                ? fixture.interfaces
+                      .filter((iface) =>
+                          (request.config.interfaces || []).length
+                              ? request.config.interfaces.includes(iface.name)
+                              : iface.wifi,
+                      )
+                      .flatMap((iface) =>
+                          iface.addresses.map(
+                              (addr) =>
+                                  `http://${addr}:${request.config.webui_port_mode === 'fixed' ? request.config.webui_fixed_port : 39080}`,
+                          ),
+                      )
+                : [];
             fixture.state = request.config.enabled ? 'running' : 'disabled';
             fixture.reason = request.config.enabled ? '' : 'Disabled in settings';
             const selected = request.config.interfaces || [];
@@ -97,6 +121,10 @@ window.ksu = {
                                       `${addr}:${request.config.port_mode === 'fixed' ? request.config.fixed_port : 37219}`,
                               ),
                           );
+        }
+        if (request.op === 'set_webui_password') {
+            fixture.webui.password_set = true;
+            data = fixture;
         }
         if (request.op === 'revoke')
             fixture.hosts = fixture.hosts.filter((h) => h.fingerprint !== request.fingerprint);

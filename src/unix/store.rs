@@ -19,6 +19,7 @@ pub struct Store {
     pub config: Config,
     pub identity: Identity,
     pub hosts: Vec<Host>,
+    pub webui_password: Option<String>,
     _lock: File,
 }
 #[derive(Debug)]
@@ -183,11 +184,19 @@ impl Store {
             vec![]
         };
         validate_hosts(&hosts)?;
+        let webui_password = if path.join("webui.password").exists() {
+            let stored = read::<String>(&path.join("webui.password"))?;
+            crypto::validate_webui_password_hash(&stored)?;
+            Some(stored)
+        } else {
+            None
+        };
         Ok(Self {
             path: path.to_owned(),
             config,
             identity,
             hosts,
+            webui_password,
             _lock: lock,
         })
     }
@@ -243,6 +252,13 @@ impl Store {
         host.last_connected = Some(super::now());
         atomic(&self.path.join("hosts.json"), &hosts)?;
         self.hosts = hosts;
+        Ok(())
+    }
+
+    pub fn set_webui_password(&mut self, password: &str) -> Result<()> {
+        let hash = crypto::webui_password_hash(password)?;
+        atomic(&self.path.join("webui.password"), &hash)?;
+        self.webui_password = Some(hash);
         Ok(())
     }
 }
@@ -301,5 +317,25 @@ mod tests {
         );
         drop(s);
         assert_eq!(Store::open(d.path()).unwrap().identity.guid, guid);
+    }
+    #[test]
+    fn webui_password_is_persisted_privately() {
+        let d = tempfile::tempdir().unwrap();
+        let mut s = Store::open(d.path()).unwrap();
+        assert!(s.webui_password.is_none());
+        s.set_webui_password("correct horse").unwrap();
+        let stored = s.webui_password.clone().unwrap();
+        assert!(crate::crypto::verify_webui_password("correct horse", &stored).unwrap());
+        drop(s);
+        let reopened = Store::open(d.path()).unwrap();
+        assert_eq!(reopened.webui_password.as_deref(), Some(stored.as_str()));
+        assert_eq!(
+            fs::metadata(d.path().join("webui.password"))
+                .unwrap()
+                .permissions()
+                .mode()
+                & 0o777,
+            0o600
+        );
     }
 }

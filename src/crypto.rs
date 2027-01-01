@@ -12,6 +12,15 @@ use zeroize::{Zeroize, Zeroizing};
 
 unsafe extern "C" {
     fn altdb_random(out: *mut u8, len: usize) -> c_int;
+    fn altdb_pbkdf2_sha256(
+        pas: *const u8,
+        pas_len: usize,
+        salt: *const u8,
+        salt_len: usize,
+        iterations: u32,
+        out: *mut u8,
+    ) -> c_int;
+    fn altdb_ct_equal(a: *const u8, b: *const u8, len: usize) -> c_int;
     fn altdb_free(p: *mut c_void);
     fn altdb_identity(k: *mut *mut u8, kl: *mut usize, c: *mut *mut u8, cl: *mut usize) -> c_int;
     fn altdb_android_key_fingerprint(raw: *const u8, len: usize, out: *mut u8) -> c_int;
@@ -82,6 +91,101 @@ pub fn pairing_code() -> Result<String> {
             return Ok(format!("{:06}", n % 1_000_000));
         }
     }
+}
+
+pub const WEBUI_PASSWORD_MIN: usize = 8;
+pub const WEBUI_PASSWORD_MAX: usize = 128;
+const WEBUI_PBKDF2_ITERATIONS: u32 = 100_000;
+const WEBUI_PASSWORD_SCHEME: &str = "pbkdf2-sha256";
+
+pub fn validate_webui_password(password: &str) -> Result<()> {
+    ensure!(
+        (WEBUI_PASSWORD_MIN..=WEBUI_PASSWORD_MAX).contains(&password.len()),
+        "WebUI password must be 8–128 characters"
+    );
+    Ok(())
+}
+
+fn webui_derive(password: &str, salt: &[u8], iterations: u32) -> Result<[u8; 32]> {
+    ensure!(
+        (1..=1_000_000).contains(&iterations),
+        "invalid password hash iterations"
+    );
+    let mut out = [0u8; 32];
+    ensure!(
+        unsafe {
+            altdb_pbkdf2_sha256(
+                password.as_ptr(),
+                password.len(),
+                salt.as_ptr(),
+                salt.len(),
+                iterations,
+                out.as_mut_ptr(),
+            )
+        } == 1,
+        "password hashing failed"
+    );
+    Ok(out)
+}
+
+pub fn webui_password_hash(password: &str) -> Result<String> {
+    validate_webui_password(password)?;
+    let salt = random::<16>()?;
+    let key = webui_derive(password, &salt, WEBUI_PBKDF2_ITERATIONS)?;
+    Ok(format!(
+        "{}${}${}${}",
+        WEBUI_PASSWORD_SCHEME,
+        WEBUI_PBKDF2_ITERATIONS,
+        hex(&salt),
+        hex(&key)
+    ))
+}
+
+fn parse_webui_hash(stored: &str) -> Result<(u32, Vec<u8>, [u8; 32])> {
+    let mut parts = stored.split('$');
+    ensure!(
+        parts.next() == Some(WEBUI_PASSWORD_SCHEME),
+        "invalid password hash"
+    );
+    let iterations: u32 = parts
+        .next()
+        .ok_or_else(|| anyhow::anyhow!("invalid password hash"))?
+        .parse()?;
+    let salt = unhex(
+        parts
+            .next()
+            .ok_or_else(|| anyhow::anyhow!("invalid password hash"))?,
+    )?;
+    let key = unhex(
+        parts
+            .next()
+            .ok_or_else(|| anyhow::anyhow!("invalid password hash"))?,
+    )?;
+    ensure!(
+        parts.next().is_none()
+            && (1..=1_000_000).contains(&iterations)
+            && salt.len() >= 8
+            && salt.len() <= 64
+            && key.len() == 32,
+        "invalid password hash"
+    );
+    let mut expected = [0u8; 32];
+    expected.copy_from_slice(&key);
+    Ok((iterations, salt, expected))
+}
+
+pub fn validate_webui_password_hash(stored: &str) -> Result<()> {
+    parse_webui_hash(stored).map(|_| ())
+}
+
+pub fn verify_webui_password(password: &str, stored: &str) -> Result<bool> {
+    ensure!(
+        password.len() <= WEBUI_PASSWORD_MAX,
+        "WebUI password must be 8–128 characters"
+    );
+    let (iterations, salt, expected) = parse_webui_hash(stored)?;
+    let derived = webui_derive(password, &salt, iterations)?;
+    Ok(unsafe { altdb_ct_equal(derived.as_ptr(), expected.as_ptr(), derived.len()) } == 1)
 }
 
 pub fn host_key(key: &str) -> Result<(String, String)> {
@@ -464,5 +568,16 @@ mod tests {
         for key in ["", "YWJj", "bad\0host"] {
             assert!(host_key(key).is_err());
         }
+    }
+    #[test]
+    fn webui_passwords_are_salted_and_verified() {
+        let first = webui_password_hash("correct horse").unwrap();
+        let second = webui_password_hash("correct horse").unwrap();
+        assert_ne!(first, second);
+        validate_webui_password_hash(&first).unwrap();
+        assert!(verify_webui_password("correct horse", &first).unwrap());
+        assert!(!verify_webui_password("wrong horse", &first).unwrap());
+        assert!(webui_password_hash("short").is_err());
+        assert!(verify_webui_password("correct horse", "garbage").is_err());
     }
 }

@@ -68,6 +68,12 @@ vsock 绑定 CID_ANY，向状态接口报告 `/dev/vsock` 查询到的客体 CID
 
 TCP、vsock 与 Unix 共用原生调试检查：USB / 无线调试开启，或系统 adbd 仍在运行时，关闭配对、连接、转发和监听；确认调试关闭且 adbd 停止后，才以 shell 权限恢复。设置不可读时的暂停和已运行连接的有限宽限也保持一致。`post-fs-data` 提前启动管理进程和控制接口；首次调试状态尚不能确认时，传输保持暂停。vsock 与 Unix 只在检查通过后跳过网卡发现，直接创建监听。
 
+## WebUI HTTP 端口
+
+`webui_enabled` 默认为关闭。启用后，root 管理进程在自己的线程中提供 `webroot/` 静态页面，并把认证后的控制请求经 `control.sock` 转交给管理逻辑；不新增对网络数据的 ADB/TLS 解析。监听绑定到与 TCP 后端相同的 IPv4 网卡集合（默认自动 Wi-Fi）以及 `127.0.0.1`，因此手机浏览器和 `adb forward` 也可访问；不应用 ADB 传输的 `SO_BINDTODEVICE` 与入口过滤，避免本机回环和路由流量被丢弃。
+
+未登录访问 `/` 或 `/index.html` 会以 `303` 跳转到独立登录页 `/login`，控制面板与 `/assets/*` 脚本资源仅在携带有效会话时返回；登录成功后跳回控制面板。密码以 PBKDF2-HMAC-SHA256 加盐哈希存放在仅 root 可读的 `webui.password`，不进入 `config.json` 或状态接口。登录成功后发放保存在内存中的随机会话令牌（HttpOnly、SameSite=Strict Cookie，也接受 Bearer 头），会话有效期 12 小时；同一来源地址连续 5 次失败后封锁 30 秒。HTTP 页面没有 TLS，局域网明文传输密码，只应在可信网络使用。修改 WebUI 配置不重建 ADB/vsock/Unix 传输监听，也不中断已有 ADB 会话。
+
 ## 网络与生命周期
 
 ADB 连接启用 TCP keepalive（空闲 30 秒后探测、间隔 10 秒、三次未响应）及 60 秒 TCP_USER_TIMEOUT，清理网络突然中断或电脑离线后遗留的连接；正常空闲连接由 TCP 自动应答，不因没有 ADB 命令而断开。网络主循环统一回收退出的连接线程并通知管理进程清理计数和会话，覆盖认证回执失败等提前返回路径。
