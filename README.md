@@ -1,5 +1,7 @@
 # AltDusB
 
+[English](README.md) | [简体中文](README.zh-CN.md)
+
 AltDusB is a standalone ADB daemon for KernelSU with **USB rescue**, local-network TCP, guest-to-host `vsock`, and Unix domain socket support. TCP, vsock, and Unix connections use TLS 1.3.
 
 Connect with the standard `adb` client and manage pairing, ports, interfaces, and permissions from the KernelSU WebUI. System `adbd` and its existing keys are left untouched.
@@ -15,6 +17,7 @@ AltDusB is based on [altdb](https://github.com/Dr-TSNG/altdb). **Nullptr** and *
 - **Flexible networking**: Auto-binds active Wi-Fi IPv4 interfaces with mDNS discovery by default, or bind specific interfaces (Ethernet, VPN, cellular) with per-interface socket binding and ingress filtering. `vsock` and `unix` operate independently of network interfaces and IP addresses.
 - **Clean lifecycle**: Starts early during `post-fs-data`, yields automatically whenever system debugging is enabled, supports KernelSU hot install, and preserves active sessions across framework-only soft restarts.
 - **Built-in WebUI**: Live status, one-tap copy commands, pairing code display, settings, host management, and diagnostics in English and Simplified Chinese.
+- **WebUI over HTTP**: Serves the module WebUI on a password-protected port over the selected LAN interfaces and loopback, so it can be opened from a browser or `adb forward` without KernelSU Manager.
 
 ## Requirements
 
@@ -66,7 +69,20 @@ All options are configured from the module WebUI:
 
 ### WebUI over HTTP
 
-Set a password (at least 8 characters) in the module WebUI, enable **WebUI over HTTP**, and save. The status panel then shows the available URLs. The page is also reachable from the phone browser or `adb forward` through loopback (`127.0.0.1:<port>`). Login sessions use an HttpOnly cookie; changing the password disconnects existing browser sessions.
+The HTTP endpoint is disabled by default and uses password authentication separate from ADB pairing keys.
+
+1. Open the module WebUI, enable **WebUI over HTTP**, set a password of at least 8 characters, and save. Enabling it requires a password to be set first.
+2. Choose a random or fixed port (`1024–65535`) and read the URLs from the status panel (also available in `altdusb ctl status` under `webui.endpoints`).
+3. Open `http://<phone-ip>:<port>/` from a computer, `http://127.0.0.1:<port>/` from the phone browser, or forward the port:
+
+   ```sh
+   adb forward tcp:18081 tcp:<WEBUI_PORT>
+   # then open http://127.0.0.1:18081/
+   ```
+
+The server binds the selected IPv4 interfaces (Auto Wi-Fi by default) and `127.0.0.1`; it does not apply the ADB transport's device binding or ingress filter, and the phone browser or `adb forward` therefore works. Login creates a 12-hour in-memory session with an HttpOnly, `SameSite=Strict` cookie (a `Bearer` token is also accepted by the API). Five failed attempts from one source address lock that address out for 30 seconds. Changing the password or WebUI settings restarts the HTTP endpoint and invalidates existing browser sessions, without restarting ADB/vsock/Unix transports or disconnecting ADB sessions.
+
+The password hash is stored with PBKDF2-HMAC-SHA256 in the root-only `/data/adb/altdusb/webui.password`. The HTTP page has no TLS: the password is sent in clear text over the network, so use it only on trusted networks.
 
 ### Permissions, Shell Environment & Upgrades
 
